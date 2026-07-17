@@ -1,0 +1,19 @@
+{
+  "name": "nexo-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cloudflare Worker backend for Nexo alerts (REST + cron + APNs push)",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "schema:apply": "wrangler d1 execute nexo --file=./schema.sql",
+    "schema:apply-remote": "wrangler d1 execute nexo --remote --file=./schema.sql",
+    "tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251001.0",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.0.0"
+  }
+}

@@ -1,0 +1,22 @@
+name = "nexo"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+# Cron: every minute during US market hours (Mon–Fri, 13:30–20:00 UTC = 9:30 AM–4:00 PM ET).
+# Plus one wakeup at 13:25 UTC for warm cache and one at 20:05 UTC for post-close sweep.
+[triggers]
+crons = ["* 13-20 * * 1-5"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nexo"
+database_id = "d3ef45df-cd7c-4d7e-ac7f-c6228d71e69d"
+
+# Secrets (set via `wrangler secret put`):
+# - SHARED_SECRET — bearer token shared with iOS
+# - FINNHUB_API_KEY — same key as iOS Secrets.swift
+# - APNS_KEY_ID — set when Apple Developer is approved
+# - APNS_TEAM_ID — set when Apple Developer is approved
+# - APNS_BUNDLE_ID — com.eldridge.nexo
+# - APNS_PRIVATE_KEY — .p8 file contents, set when Apple Developer is approved

@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Nexo · Splash</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700;900&family=Manrope:wght@400;500;700&display=swap">
+<style>
+  :root {
+    --primary: #e3f70c;
+    --primary-pale: #f8ffb6;
+    --on-primary: #424900;
+    --bg: #0a0a0a;
+    --bg-deep: #000;
+    --text-dim: #adabaa;
+    --text-faint: #767575;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg-deep);
+    color: #fff;
+    font-family: 'Manrope', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+
+  /* ============================================================
+     PHONE STAGE — matches the rest of the kit
+     ============================================================ */
+  .stage {
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    padding: 40px 20px;
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(227,247,12,0.04), transparent 50%),
+      var(--bg-deep);
+  }
+  .phone {
+    width: 440px; max-width: 100%;
+    height: 860px;
+    background: var(--bg);
+    border-radius: 16px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 40px 80px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(72,72,72,0.15);
+  }
+  .label-tag {
+    position: fixed; top: 16px; left: 16px; z-index: 100;
+    font-family: 'Space Grotesk'; font-weight: 700; font-size: 10px;
+    letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-faint);
+  }
+
+  /* ============================================================
+     SPLASH CANVAS — full-bleed inside phone
+     ============================================================ */
+  .splash {
+    position: absolute; inset: 0;
+    background: var(--bg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 80px 32px;
+  }
+
+  /* radial glow that pulses outward */
+  .glow {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 800px; height: 800px;
+    transform: translate(-50%, -50%) scale(0);
+    background: radial-gradient(circle, rgba(227,247,12,0.18) 0%, rgba(227,247,12,0.05) 30%, transparent 60%);
+    border-radius: 50%;
+    animation: glow-pulse 2.4s cubic-bezier(.2,.7,.2,1) forwards;
+    pointer-events: none;
+  }
+  @keyframes glow-pulse {
+    0%   { transform: translate(-50%, -50%) scale(0);   opacity: 0; }
+    35%  { transform: translate(-50%, -50%) scale(0.6); opacity: 1; }
+    100% { transform: translate(-50%, -50%) scale(1.4); opacity: 0.55; }
+  }
+
+  /* grid lines — Kinetic Architect */
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(227,247,12,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(227,247,12,0.04) 1px, transparent 1px);
+    background-size: 32px 32px;
+    background-position: -1px -1px;
+    mask-image: radial-gradient(circle at 50% 50%, black 0%, transparent 70%);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, black 0%, transparent 70%);
+    opacity: 0;
+    animation: fade-in 1.2s ease-out 0.2s forwards;
+    pointer-events: none;
+  }
+  @keyframes fade-in { to { opacity: 1; } }
+
+  /* corner labels — sit perfectly inside the bracket corners */
+  .corner-label {
+    position: absolute;
+    font-family: 'Space Grotesk'; font-weight: 700; font-size: 10px;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--text-faint);
+    display: flex; align-items: center; gap: 8px;
+    opacity: 0;
+    animation: fade-in 0.6s ease-out 0.5s forwards;
+  }
+  .corner-label.tl { top: 24px; left: 32px; }
+  .corner-label.tr { top: 24px; right: 32px; }
+  .corner-label.bl { bottom: 24px; left: 32px; }
+  .corner-label.br { bottom: 24px; right: 32px; }
+  /* nudge text up so it visually sits ON the bracket horizontal arm */
+  .corner-label.tl, .corner-label.tr { line-height: 1; transform: translateY(-1px); }
+  .corner-label.bl, .corner-label.br { line-height: 1; transform: translateY(1px); }
+
+  .corner-label .dot {
+    display: inline-block;
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 8px var(--primary);
+    animation: blink 1.6s ease-in-out infinite;
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.35; }
+  }
+
+  /* center wordmark */
+  .core {
+    position: relative;
+    display: flex; flex-direction: column; align-items: center;
+    gap: 12px;
+    transform: translateY(-24px);
+  }
+
+  .glyph-wrap {
+    position: relative;
+    width: 140px; height: 140px;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: -8px;
+  }
+  .logo-img {
+    width: 100%; height: 100%;
+    object-fit: contain;
+    transform: scale(0.6) rotate(-20deg);
+    opacity: 0;
+    animation: glyph-in 0.9s cubic-bezier(.2,.7,.2,1) 0.1s forwards;
+    filter: drop-shadow(0 0 16px rgba(227,247,12,0.35));
+  }
+
+  /* SVG mark — "N" inscribed in concentric ticks */
+  .glyph {
+    width: 100%; height: 100%;
+    transform: scale(0.6) rotate(-20deg);
+    opacity: 0;
+    animation: glyph-in 0.9s cubic-bezier(.2,.7,.2,1) 0.1s forwards;
+  }
+  @keyframes glyph-in {
+    to { transform: scale(1) rotate(0); opacity: 1; }
+  }
+
+  .ticks circle {
+    fill: none;
+    stroke: rgba(227,247,12,0.25);
+    stroke-width: 1;
+    stroke-dasharray: 2 4;
+    transform-origin: center;
+    animation: tick-spin 18s linear infinite;
+  }
+  .ticks circle:nth-child(2) {
+    stroke-dasharray: 1 6;
+    animation-direction: reverse;
+    animation-duration: 24s;
+  }
+  @keyframes tick-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .n-mark {
+    fill: var(--primary);
+  }
+  .n-mark-glow {
+    fill: var(--primary);
+    filter: blur(8px);
+    opacity: 0.6;
+  }
+
+  /* wordmark */
+  .wordmark {
+    font-family: 'Space Grotesk'; font-weight: 900;
+    font-size: 56px;
+    letter-spacing: -0.05em;
+    line-height: 0.9;
+    color: #fff;
+    text-transform: uppercase;
+    overflow: hidden;
+    display: flex;
+    gap: 0.02em;
+  }
+  .wordmark span {
+    display: inline-block;
+    transform: translateY(110%);
+    animation: letter-up 0.7s cubic-bezier(.2,.7,.2,1) forwards;
+  }
+  .wordmark span:nth-child(1) { animation-delay: 0.35s; }
+  .wordmark span:nth-child(2) { animation-delay: 0.42s; }
+  .wordmark span:nth-child(3) { animation-delay: 0.49s; }
+  .wordmark span:nth-child(4) { animation-delay: 0.56s; }
+  @keyframes letter-up {
+    to { transform: translateY(0); }
+  }
+
+  /* tagline */
+  .tagline {
+    position: relative;
+    font-family: 'Space Grotesk'; font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--primary);
+    margin-top: 4px;
+    opacity: 0;
+    animation: tagline-in 0.6s cubic-bezier(.2,.7,.2,1) 0.85s forwards;
+    display: flex; align-items: center; gap: 12px;
+  }
+  @keyframes tagline-in {
+    from { opacity: 0; transform: translateY(8px); letter-spacing: 0.5em; }
+    to   { opacity: 1; transform: translateY(0); letter-spacing: 0.32em; }
+  }
+  .tagline::before, .tagline::after {
+    content: ""; width: 28px; height: 1px;
+    background: rgba(227,247,12,0.4);
+  }
+
+  /* bottom band: market pulse + version */
+  .bottom {
+    position: relative;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+
+  .pulse {
+    display: flex; flex-direction: column; gap: 8px;
+    opacity: 0;
+    animation: fade-in 0.6s ease-out 1.0s forwards;
+  }
+  .pulse-label {
+    display: flex; justify-content: space-between;
+    font-family: 'Space Grotesk'; font-weight: 700;
+    font-size: 9px; letter-spacing: 0.25em; text-transform: uppercase;
+    color: var(--text-faint);
+  }
+  .pulse-label b {
+    color: var(--primary);
+    font-weight: 700;
+  }
+  .pulse-bar {
+    height: 2px; background: rgba(38,38,38,0.6);
+    overflow: hidden; border-radius: 1px;
+    position: relative;
+  }
+  .pulse-bar::after {
+    content: "";
+    position: absolute; left: 0; top: 0; height: 100%; width: 0%;
+    background: var(--primary);
+    box-shadow: 0 0 8px rgba(227,247,12,0.6);
+    animation: load 2.0s cubic-bezier(.2,.7,.4,1) 0.7s forwards;
+  }
+  @keyframes load {
+    0%   { width: 0%; }
+    60%  { width: 78%; }
+    100% { width: 100%; }
+  }
+
+  .meta {
+    display: flex; justify-content: space-between; align-items: end;
+    font-family: 'Space Grotesk'; font-weight: 700;
+    font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--text-faint);
+    opacity: 0;
+    animation: fade-in 0.6s ease-out 1.2s forwards;
+  }
+  .meta .ver { color: var(--text-dim); }
+
+  /* tickers ticking past on right edge */
+  .marquee {
+    position: absolute;
+    right: -20px; top: 0; bottom: 0; width: 40px;
+    overflow: hidden;
+    pointer-events: none;
+    mask-image: linear-gradient(to bottom, transparent, black 20%, black 80%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, black 20%, black 80%, transparent);
+    opacity: 0;
+    animation: fade-in 0.8s ease-out 0.6s forwards;
+  }
+  .marquee-track {
+    display: flex; flex-direction: column; gap: 24px;
+    font-family: 'Space Grotesk'; font-weight: 700;
+    font-size: 9px; letter-spacing: 0.2em;
+    color: var(--text-faint);
+    writing-mode: vertical-rl;
+    animation: marquee-up 14s linear infinite;
+  }
+  .marquee-track .up { color: var(--primary); }
+  .marquee-track .down { color: #ff7351; }
+  @keyframes marquee-up {
+    from { transform: translateY(0); }
+    to   { transform: translateY(-50%); }
+  }
+
+  /* corner brackets — Kinetic Architect frame */
+  .bracket {
+    position: absolute;
+    width: 14px; height: 14px;
+    border: 1px solid rgba(227,247,12,0.5);
+    opacity: 0;
+    animation: fade-in 0.6s ease-out 0.4s forwards;
+  }
+  .bracket.tl { top: 24px; left: 24px; border-right: 0; border-bottom: 0; }
+  .bracket.tr { top: 24px; right: 24px; border-left: 0; border-bottom: 0; }
+  .bracket.bl { bottom: 24px; left: 24px; border-right: 0; border-top: 0; }
+  .bracket.br { bottom: 24px; right: 24px; border-left: 0; border-top: 0; }
+
+  /* skip hint */
+  .skip {
+    position: absolute;
+    bottom: 12px; left: 50%; transform: translateX(-50%);
+    font-family: 'Space Grotesk'; font-weight: 700;
+    font-size: 8px; letter-spacing: 0.3em; text-transform: uppercase;
+    color: var(--text-faint);
+    cursor: pointer;
+    background: transparent; border: 0; padding: 6px 12px;
+    opacity: 0;
+    animation: fade-in 0.6s ease-out 1.4s forwards;
+  }
+  .skip:hover { color: var(--primary); }
+</style>
+</head>
+<body>
+<div class="label-tag">Nexo · Splash</div>
+<div class="stage">
+  <div class="phone" data-screen-label="00 splash">
+    <div class="splash">
+      <div class="grid"></div>
+      <div class="glow"></div>
+
+      <div class="bracket tl"></div>
+      <div class="bracket tr"></div>
+      <div class="bracket bl"></div>
+      <div class="bracket br"></div>
+
+      <!-- corner labels (sit inside bracket corners) -->
+
+      <!-- core wordmark -->
+      <div class="core">
+        <div class="glyph-wrap">
+          <img class="logo-img" src="./assets/nexo-logo.png?v=2" alt="Nexo"/>
+        </div>
+
+        <div class="wordmark" aria-label="Nexo">
+          <span>N</span><span>E</span><span>X</span><span>O</span>
+        </div>
+
+        <div class="tagline">Let's Get This Money</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // auto-advance demo: replay the splash on a loop so the entrance animation is visible
+  setTimeout(() => {
+    const splash = document.querySelector('.splash');
+    splash.style.transition = 'opacity 0.5s cubic-bezier(.2,.7,.2,1), transform 0.5s cubic-bezier(.2,.7,.2,1)';
+    splash.style.opacity = '0';
+    splash.style.transform = 'scale(1.08)';
+    setTimeout(() => location.reload(), 700);
+  }, 3600);
+</script>
+</body>
+</html>

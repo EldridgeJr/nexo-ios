@@ -1,0 +1,239 @@
+/* =====================================================================
+   Nexo Design System — Colors & Type Tokens
+   "Financial Futurism" / "The Kinetic Architect"
+   ===================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;900&family=Manrope:wght@200;300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=swap');
+
+:root {
+  /* ---------- PRIMARY / ACCENT ---------- */
+  --nexo-primary:            #f8ffb6;  /* Chartreuse pale */
+  --nexo-primary-fixed:      #e3f70c;  /* Chartreuse "Ignition" — signature */
+  --nexo-primary-dim:        #d5e800;
+  --nexo-primary-container:  #e3f70c;
+  --nexo-on-primary:         #5b6400;  /* Deep olive text on primary */
+  --nexo-on-primary-fixed:   #424900;
+  --nexo-on-primary-container: #535c00;
+  --nexo-inverse-primary:    #5b6400;
+
+  /* ---------- SURFACE TIERS (Tonal Stepping — NO borders) ---------- */
+  --nexo-surface-container-lowest: #000000;
+  --nexo-surface:                  #0e0e0e;  /* base canvas */
+  --nexo-background:               #0e0e0e;
+  --nexo-surface-dim:              #0e0e0e;
+  --nexo-surface-container-low:    #131313;
+  --nexo-surface-container:        #191a1a;
+  --nexo-surface-container-high:   #1f2020;
+  --nexo-surface-container-highest:#262626;
+  --nexo-surface-bright:           #2c2c2c;
+  --nexo-surface-variant:          #262626;
+  --nexo-inverse-surface:          #fcf9f8;
+
+  /* ---------- ON-SURFACE / TEXT ---------- */
+  --nexo-on-surface:          #ffffff;
+  --nexo-on-surface-variant:  #adabaa;
+  --nexo-on-background:       #ffffff;
+  --nexo-on-inverse-surface:  #565555;
+
+  /* ---------- SECONDARY (neutral accents) ---------- */
+  --nexo-secondary:            #e2e2e2;
+  --nexo-secondary-dim:        #d4d4d4;
+  --nexo-secondary-container:  #454747;
+  --nexo-on-secondary:         #505252;
+  --nexo-on-secondary-container:#d0d0d0;
+
+  /* ---------- TERTIARY (warning amber) ---------- */
+  --nexo-tertiary:             #ffe086;
+  --nexo-tertiary-dim:         #edc228;
+  --nexo-tertiary-container:   #fcd037;
+  --nexo-tertiary-fixed:       #fcd037;
+  --nexo-on-tertiary:          #644f00;
+  --nexo-on-tertiary-container:#5a4700;
+  --nexo-on-tertiary-fixed:    #433400;
+
+  /* ---------- ERROR / NEGATIVE (coral) ---------- */
+  --nexo-error:           #ff7351;  /* Also: negative trends */
+  --nexo-error-dim:       #d53d18;
+  --nexo-error-container: #b92902;
+  --nexo-on-error:        #450900;
+  --nexo-on-error-container:#ffd2c8;
+
+  /* ---------- OUTLINES (use sparingly — "ghost borders" only) ---------- */
+  --nexo-outline:         #767575;
+  --nexo-outline-variant: #484848;
+  --nexo-surface-tint:    #f8ffb6;
+
+  /* ---------- SEMANTIC SHORTCUTS ---------- */
+  --nexo-fg1: #ffffff;
+  --nexo-fg2: #adabaa;
+  --nexo-fg3: #767575;
+  --nexo-bg1: #0e0e0e;   /* base */
+  --nexo-bg2: #131313;   /* section */
+  --nexo-bg3: #191a1a;   /* card */
+  --nexo-bg4: #1f2020;   /* card hover */
+  --nexo-bg5: #262626;   /* pill / logo tile */
+  --nexo-accent:  #e3f70c;
+  --nexo-positive:#e3f70c;
+  --nexo-negative:#ff7351;
+  --nexo-neutral: #ffe086;
+
+  /* ---------- TYPE FAMILIES ---------- */
+  --nexo-font-display:  'Space Grotesk', system-ui, sans-serif;   /* headlines, prices, data */
+  --nexo-font-headline: 'Space Grotesk', system-ui, sans-serif;
+  --nexo-font-label:    'Space Grotesk', system-ui, sans-serif;   /* uppercase microtype */
+  --nexo-font-body:     'Manrope', system-ui, sans-serif;         /* prose, UI */
+  --nexo-font-data:     'Space Grotesk', system-ui, sans-serif;   /* numerals */
+  --nexo-font-icon:     'Material Symbols Outlined';
+
+  /* ---------- TYPE SCALE (px) ---------- */
+  --nexo-fs-display-lg: 56px;  /* portfolio balance */
+  --nexo-fs-display-md: 44px;
+  --nexo-fs-display-sm: 36px;
+  --nexo-fs-headline-lg:32px;  /* page H1 */
+  --nexo-fs-headline-md:24px;  /* section H2 */
+  --nexo-fs-headline-sm:20px;  /* card title */
+  --nexo-fs-title:      18px;
+  --nexo-fs-body-lg:    16px;
+  --nexo-fs-body:       14px;
+  --nexo-fs-body-sm:    13px;
+  --nexo-fs-label:      12px;  /* uppercase microtype */
+  --nexo-fs-label-sm:   10px;  /* smallest uppercase */
+
+  --nexo-lh-tight:  1.05;
+  --nexo-lh-snug:   1.25;
+  --nexo-lh-normal: 1.5;
+  --nexo-lh-loose:  1.65;
+
+  --nexo-tracking-tightest: -0.04em;  /* display black */
+  --nexo-tracking-tighter:  -0.02em;  /* headlines */
+  --nexo-tracking-normal:    0;
+  --nexo-tracking-wide:      0.1em;
+  --nexo-tracking-wider:     0.15em;
+  --nexo-tracking-widest:    0.2em;   /* uppercase microtype */
+
+  /* ---------- RADII (sharp by default) ---------- */
+  --nexo-radius-none: 0;
+  --nexo-radius-sm:   2px;    /* DEFAULT — precision instrument */
+  --nexo-radius:      4px;    /* lg — cards, buttons */
+  --nexo-radius-lg:   8px;    /* xl — sections, modals */
+  --nexo-radius-full: 12px;   /* "full" — pills, avatars */
+  --nexo-radius-pill: 9999px; /* true pills (progress, dots) */
+
+  /* ---------- SPACING (4-px grid) ---------- */
+  --nexo-space-1:  4px;
+  --nexo-space-2:  8px;
+  --nexo-space-3:  12px;
+  --nexo-space-4:  16px;
+  --nexo-space-5:  20px;
+  --nexo-space-6:  24px;
+  --nexo-space-8:  32px;
+  --nexo-space-10: 40px;
+  --nexo-space-12: 48px;
+  --nexo-space-16: 64px;
+
+  /* ---------- ELEVATION (ambient, chartreuse-tinted) ---------- */
+  --nexo-shadow-none:   none;
+  --nexo-shadow-ambient:0 -4px 20px rgba(227,247,12,0.05);  /* signature — nav bar */
+  --nexo-shadow-glow-sm:0 0 8px rgba(227,247,12,0.6);       /* active dot */
+  --nexo-shadow-glow:   0 0 12px rgba(227,247,12,0.4);      /* progress fill */
+  --nexo-shadow-glow-lg:0 0 24px rgba(227,247,12,0.35);     /* hero CTA */
+  --nexo-shadow-float:  0 30px 60px rgba(0,0,0,0.5);        /* modal */
+
+  /* ---------- MOTION ---------- */
+  --nexo-ease:         cubic-bezier(.2,.7,.2,1);
+  --nexo-ease-sharp:   cubic-bezier(.4,0,.2,1);
+  --nexo-dur-fast:     150ms;
+  --nexo-dur:          300ms;   /* default */
+  --nexo-dur-slow:     700ms;   /* grayscale→color reveals */
+}
+
+/* =====================================================================
+   Base
+   ===================================================================== */
+html, body {
+  background: var(--nexo-background);
+  color: var(--nexo-on-surface);
+  font-family: var(--nexo-font-body);
+  font-size: var(--nexo-fs-body);
+  line-height: var(--nexo-lh-normal);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--nexo-primary-fixed); color: var(--nexo-on-primary); }
+
+/* =====================================================================
+   Semantic Type Styles
+   ===================================================================== */
+.nexo-display, .nexo-h0 {
+  font-family: var(--nexo-font-display);
+  font-weight: 900;
+  font-size: var(--nexo-fs-display-lg);
+  line-height: var(--nexo-lh-tight);
+  letter-spacing: var(--nexo-tracking-tightest);
+}
+.nexo-h1 {
+  font-family: var(--nexo-font-headline);
+  font-weight: 900;
+  font-size: var(--nexo-fs-headline-lg);
+  line-height: var(--nexo-lh-tight);
+  letter-spacing: var(--nexo-tracking-tighter);
+  text-transform: uppercase;
+}
+.nexo-h2 {
+  font-family: var(--nexo-font-headline);
+  font-weight: 700;
+  font-size: var(--nexo-fs-headline-md);
+  line-height: var(--nexo-lh-snug);
+  letter-spacing: var(--nexo-tracking-tighter);
+}
+.nexo-h3 {
+  font-family: var(--nexo-font-headline);
+  font-weight: 700;
+  font-size: var(--nexo-fs-headline-sm);
+  line-height: var(--nexo-lh-snug);
+  letter-spacing: var(--nexo-tracking-tighter);
+}
+.nexo-price {
+  font-family: var(--nexo-font-data);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--nexo-tracking-tighter);
+}
+.nexo-body {
+  font-family: var(--nexo-font-body);
+  font-size: var(--nexo-fs-body);
+  line-height: var(--nexo-lh-normal);
+  color: var(--nexo-on-surface-variant);
+}
+.nexo-label, .nexo-microtype {
+  font-family: var(--nexo-font-label);
+  font-weight: 700;
+  font-size: var(--nexo-fs-label-sm);
+  letter-spacing: var(--nexo-tracking-widest);
+  text-transform: uppercase;
+  color: var(--nexo-on-surface-variant);
+}
+.nexo-mono-num {
+  font-family: var(--nexo-font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+/* =====================================================================
+   Utility classes
+   ===================================================================== */
+.nexo-glass {
+  background: rgba(30,30,30,0.8);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+.nexo-ghost-border {
+  box-shadow: inset 0 0 0 1px rgba(72,72,72,0.15);
+}
+.nexo-focus-glow:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--nexo-primary-fixed), 0 0 0 4px rgba(227,247,12,0.15);
+}
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}

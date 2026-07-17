@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Nexo — PnL Share Card</title>
+<link rel="stylesheet" href="assets/nexo-tokens.css" />
+<style>
+  html, body { margin: 0; height: 100%; background: #0e0e0e; }
+  #root { height: 100vh; }
+  /* note card */
+  .intro {
+    width: 560px; background: #131313; border-radius: 8px; padding: 28px 30px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.05);
+    font-family: 'Manrope', system-ui, sans-serif; color: #adabaa;
+  }
+  .intro h2 {
+    font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900;
+    font-size: 20px; letter-spacing: -0.02em; color: #fff; margin: 0 0 10px;
+    text-transform: uppercase;
+  }
+  .intro p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; }
+  .intro b { color: #e3f70c; font-weight: 700; }
+  .intro .k { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.14em; font-size: 11px; color: #767575; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="pnl-card.jsx?v=19"></script>
+
+<script type="text/babel">
+const { useMemo } = React;
+
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "username": "Maxjr",
+  "handle": "@Maxjr",
+  "ticker": "NVDA",
+  "optionType": "CALL",
+  "strike": 250,
+  "expiry": "DEC 19, 2026",
+  "contracts": 25,
+  "period": "May 2026",
+  "date": "MAY 31, 2026",
+  "domain": "nexo.app",
+  "entry": 103170,
+  "gainPct": 113.89,
+  "lossPct": -47.92,
+  "glow": 1.15,
+  "bgImage": false
+}/*EDITMODE-END*/;
+
+const VARIANTS = [
+  { id: "kinetic",  title: "Variant C · Kinetic Architect", subtitle: "Shareable stock-options P&L card — hexagon mesh + diagonal brand strokes." },
+];
+
+const SCALE = 0.32;
+const W916 = Math.round(1080 * SCALE), H916 = Math.round(1920 * SCALE);
+const W43 = Math.round(1200 * SCALE), H43 = Math.round(900 * SCALE);
+
+function App() {
+  const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
+
+  const common = { ticker: t.ticker, optionType: t.optionType, strike: t.strike, expiry: t.expiry, contracts: t.contracts, period: t.period, date: t.date, username: t.username, handle: t.handle, domain: t.domain };
+  const gain = { ...common, entry: t.entry, value: Math.round(t.entry * (1 + t.gainPct / 100)) };
+  const loss = { ...common, entry: t.entry, value: Math.round(t.entry * (1 + t.lossPct / 100)) };
+
+  return (
+    <React.Fragment>
+      <DesignCanvas>
+        {VARIANTS.map(v => (
+          <DCSection key={v.id} id={v.id} title={v.title} subtitle={v.subtitle}>
+            <DCArtboard id={v.id + "-916-gain"} label="9:16 · Profit" width={W916} height={H916}>
+              <PnLCard variant={v.id} format="9x16" data={gain} scale={SCALE} glow={t.glow} bgImage={t.bgImage} />
+            </DCArtboard>
+            <DCArtboard id={v.id + "-916-loss"} label="9:16 · Loss" width={W916} height={H916}>
+              <PnLCard variant={v.id} format="9x16" data={loss} scale={SCALE} glow={t.glow} bgImage={t.bgImage} />
+            </DCArtboard>
+            <DCArtboard id={v.id + "-43-gain"} label="4:3 · In-App · Profit" width={W43} height={H43}>
+              <PnLCard variant={v.id} format="4x3" data={gain} scale={SCALE} glow={t.glow} bgImage={t.bgImage} />
+            </DCArtboard>
+            <DCArtboard id={v.id + "-43-loss"} label="4:3 · In-App · Loss" width={W43} height={H43}>
+              <PnLCard variant={v.id} format="4x3" data={loss} scale={SCALE} glow={t.glow} bgImage={t.bgImage} />
+            </DCArtboard>
+          </DCSection>
+        ))}
+      </DesignCanvas>
+
+      <TweaksPanel>
+        <TweakSection label="Identity" />
+        <TweakText label="Username" value={t.username} onChange={v => setTweak("username", v)} />
+        <TweakText label="Handle" value={t.handle} onChange={v => setTweak("handle", v)} />
+
+        <TweakSection label="Contract" />
+        <TweakText label="Ticker" value={t.ticker} onChange={v => setTweak("ticker", v)} />
+        <TweakRadio label="Type" value={t.optionType} options={["CALL", "PUT"]} onChange={v => setTweak("optionType", v)} />
+        <TweakNumber label="Strike ($)" value={t.strike} min={1} max={5000} step={1} onChange={v => setTweak("strike", v)} />
+        <TweakText label="Expiry" value={t.expiry} onChange={v => setTweak("expiry", v)} />
+        <TweakNumber label="Contracts" value={t.contracts} min={1} max={1000} step={1} onChange={v => setTweak("contracts", v)} />
+
+        <TweakSection label="Period & Meta" />
+        <TweakText label="Period label" value={t.period} onChange={v => setTweak("period", v)} />
+        <TweakText label="Date" value={t.date} onChange={v => setTweak("date", v)} />
+        <TweakText label="Domain" value={t.domain} onChange={v => setTweak("domain", v)} />
+
+        <TweakSection label="Performance" />
+        <TweakNumber label="Premium / Cost ($)" value={t.entry} min={1000} max={1000000} step={100} onChange={v => setTweak("entry", v)} />
+        <TweakSlider label="Profit %" value={t.gainPct} min={0} max={500} step={0.01} unit="%" onChange={v => setTweak("gainPct", v)} />
+        <TweakSlider label="Loss %" value={t.lossPct} min={-99} max={0} step={0.01} unit="%" onChange={v => setTweak("lossPct", v)} />
+
+        <TweakSection label="Visual" />
+        <TweakSlider label="Glow intensity" value={t.glow} min={0} max={2} step={0.05} onChange={v => setTweak("glow", v)} />
+        <TweakToggle label="Custom background image" value={t.bgImage} onChange={v => setTweak("bgImage", v)} />
+      </TweaksPanel>
+    </React.Fragment>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
