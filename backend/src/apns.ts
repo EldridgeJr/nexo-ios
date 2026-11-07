@@ -1,10 +1,16 @@
 /// APNs HTTP/2 push sender. Uses token-based auth (.p8 key + JWT).
 /// All four APNS_* secrets must be set; until they are, sendPush logs and returns.
 
-import { Env } from './types';
+import { Env, Device } from './types';
 
 const APNS_PATH = (token: string) => `/3/device/${token}`;
-const DEFAULT_APNS_HOST = 'api.sandbox.push.apple.com';
+const APNS_HOSTS = {
+    sandbox: 'api.sandbox.push.apple.com',
+    production: 'api.push.apple.com',
+} as const;
+
+/// Thrown when APNs says the token is permanently invalid; callers should delete the device.
+export class DeadDeviceTokenError extends Error {}
 
 interface JwtCache { token: string; createdAt: number }
 let jwtCache: JwtCache | null = null;
@@ -63,7 +69,7 @@ interface PushMeta { alertId: number; symbol: string; type: string }
 
 export async function sendPush(
     env: Env,
-    deviceToken: string,
+    device: Device,
     title: string,
     body: string,
     meta: PushMeta
@@ -81,8 +87,8 @@ export async function sendPush(
         },
         nexo: meta,
     };
-    const host = env.APNS_HOST || DEFAULT_APNS_HOST;
-    const resp = await fetch(`https://${host}${APNS_PATH(deviceToken)}`, {
+    const host = APNS_HOSTS[device.environment] ?? APNS_HOSTS.sandbox;
+    const resp = await fetch(`https://${host}${APNS_PATH(device.token)}`, {
         method: 'POST',
         headers: {
             authorization: `bearer ${token}`,
@@ -95,6 +101,10 @@ export async function sendPush(
     });
     if (!resp.ok) {
         const text = await resp.text();
+        // 410 = app uninstalled / token retired; BadDeviceToken = wrong environment or garbage.
+        if (resp.status === 410 || text.includes('BadDeviceToken') || text.includes('Unregistered')) {
+            throw new DeadDeviceTokenError(`apns ${resp.status}: ${text}`);
+        }
         throw new Error(`apns ${resp.status}: ${text}`);
     }
 }

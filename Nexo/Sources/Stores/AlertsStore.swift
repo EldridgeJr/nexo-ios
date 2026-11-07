@@ -31,6 +31,16 @@ final class AlertsStore: ObservableObject {
         }
     }
 
+    /// Drops everything user-specific (called on sign-out / account deletion).
+    func reset() {
+        alerts = []
+        profiles = [:]
+        lastSync = nil
+        lastError = nil
+        UserDefaults.standard.removeObject(forKey: Self.notifiedIdsKey)
+        try? FileManager.default.removeItem(at: alertsFile)
+    }
+
     // MARK: - Sync
 
     func sync() async {

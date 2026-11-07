@@ -14,24 +14,23 @@ final class NexoAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        // Re-fetch the APNs token each launch if push is already allowed; tokens can rotate.
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            DispatchQueue.main.async { application.registerForRemoteNotifications() }
+        }
         return true
     }
 
-    /// Called by iOS when an APNs device token is issued. We POST it to the backend
-    /// so the cron evaluator knows where to send pushes.
+    /// Called by iOS when an APNs device token is issued. We remember it and, if someone is
+    /// signed in, register it with the backend under that account so their alerts reach this phone.
     func application(
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         let token = deviceToken.map { String(format: "%02.2hhx", $0) }.joined()
-        print("APNs token: \(token)")
-        Task {
-            do {
-                try await NexoBackendClient.shared.registerDevice(token: token)
-            } catch {
-                print("Failed to register APNs token with backend: \(error.localizedDescription)")
-            }
-        }
+        UserDefaults.standard.set(token, forKey: AuthStore.apnsTokenKey)
+        Task { await AuthStore.registerStoredPushToken() }
     }
 
     func application(

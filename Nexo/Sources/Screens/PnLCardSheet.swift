@@ -6,7 +6,12 @@ import Photos
 /// step right after creating a trade and as a standalone sheet from the history list.
 struct PnLCardContent: View {
     @EnvironmentObject private var store: TradesStore
-    @AppStorage("nexo_user_name") private var nickname: String = "Eldridge"
+    @AppStorage("nexo_user_name") private var storedName: String = ""
+
+    private var nickname: String {
+        let trimmed = storedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Nexo Trader" : trimmed
+    }
 
     /// Local, mutable copy so edits reflect immediately without re-presenting.
     @State private var trade: Trade

@@ -1,7 +1,8 @@
 import Foundation
 
 enum ClaudeError: LocalizedError {
-    case missingKey
+    case dailyLimitReached
+    case backend(Error)
     case badResponse(status: Int, body: String)
     case decoding(Error)
     case transport(Error)
@@ -9,10 +10,12 @@ enum ClaudeError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingKey:
-            return "Anthropic API key not set. Open Secrets.swift and paste your key."
+        case .dailyLimitReached:
+            return "KI-Tageslimit erreicht. Morgen geht es weiter."
+        case .backend(let err):
+            return err.localizedDescription
         case .badResponse(let status, let body):
-            return "Anthropic HTTP \(status): \(body.prefix(200))"
+            return "KI HTTP \(status): \(body.prefix(200))"
         case .decoding(let err):
             return "Decode error: \(err.localizedDescription)"
         case .transport(let err):
@@ -23,57 +26,32 @@ enum ClaudeError: LocalizedError {
     }
 }
 
-/// Minimal Anthropic Messages API client — used for the once-daily macro briefing summary.
+/// Claude client for briefing texts. Requests go through the Nexo backend (`/ai/messages`),
+/// which holds the Anthropic key, pins the model and enforces a per-user daily limit.
 actor ClaudeClient {
     static let shared = ClaudeClient()
 
-    private let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
-    private let model = "claude-sonnet-4-6"
-    private let session: URLSession
     private let decoder = JSONDecoder()
-    private let encoder = JSONEncoder()
 
-    private init() {
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 30
-        self.session = URLSession(configuration: config)
-    }
+    private init() {}
 
-    /// Generates a 3-sentence German macro briefing from the supplied news headlines.
-    func macroBriefing(from headlines: [NewsArticle]) async throws -> String {
-        let key = Secrets.anthropicAPIKey
-        guard !key.isEmpty, key.hasPrefix("sk-ant-") else {
-            throw ClaudeError.missingKey
-        }
-
+    /// Sends one system + user prompt through the backend proxy and returns the joined text.
+    private func complete(system: String, user: String, maxTokens: Int) async throws -> String {
         let body = Request(
-            model: model,
-            max_tokens: 400,
-            system: Self.systemPrompt,
-            messages: [Request.Message(role: "user", content: Self.buildUserMessage(headlines))]
+            max_tokens: maxTokens,
+            system: system,
+            messages: [Request.Message(role: "user", content: user)]
         )
 
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.setValue(key, forHTTPHeaderField: "x-api-key")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.httpBody = try encoder.encode(body)
-
         let data: Data
-        let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            data = try await NexoBackendClient.shared.aiMessages(body)
+        } catch NexoBackendError.rateLimited {
+            throw ClaudeError.dailyLimitReached
+        } catch NexoBackendError.badResponse(let status, let body) {
+            throw ClaudeError.badResponse(status: status, body: body)
         } catch {
-            throw ClaudeError.transport(error)
-        }
-
-        guard let http = response as? HTTPURLResponse else {
-            throw ClaudeError.badResponse(status: -1, body: "no http response")
-        }
-        guard (200...299).contains(http.statusCode) else {
-            let bodyText = String(data: data, encoding: .utf8) ?? ""
-            throw ClaudeError.badResponse(status: http.statusCode, body: bodyText)
+            throw ClaudeError.backend(error)
         }
 
         let decoded: Response
@@ -91,52 +69,26 @@ actor ClaudeClient {
         return text
     }
 
+    /// Generates a 3-sentence German macro briefing from the supplied news headlines.
+    func macroBriefing(from headlines: [NewsArticle]) async throws -> String {
+        try await complete(
+            system: Self.systemPrompt,
+            user: Self.buildUserMessage(headlines),
+            maxTokens: 400
+        )
+    }
+
     /// Generates a per-symbol options strategy + 1-2 sentence German rationale for a batch
     /// of opportunity inputs. Returns a dict keyed by symbol. Symbols omitted from the
     /// response are treated as "skip" by the caller.
     func strategies(for inputs: [OpportunityInput]) async throws -> [String: StrategyDecision] {
         guard !inputs.isEmpty else { return [:] }
 
-        let key = Secrets.anthropicAPIKey
-        guard !key.isEmpty, key.hasPrefix("sk-ant-") else {
-            throw ClaudeError.missingKey
-        }
-
-        let body = Request(
-            model: model,
-            max_tokens: 2500,
+        let text = try await complete(
             system: Self.strategySystemPrompt,
-            messages: [Request.Message(role: "user", content: Self.buildStrategyUserMessage(inputs))]
+            user: Self.buildStrategyUserMessage(inputs),
+            maxTokens: 2500
         )
-
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.setValue(key, forHTTPHeaderField: "x-api-key")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.httpBody = try encoder.encode(body)
-
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw ClaudeError.transport(error)
-        }
-
-        guard let http = response as? HTTPURLResponse else {
-            throw ClaudeError.badResponse(status: -1, body: "no http response")
-        }
-        guard (200...299).contains(http.statusCode) else {
-            let bodyText = String(data: data, encoding: .utf8) ?? ""
-            throw ClaudeError.badResponse(status: http.statusCode, body: bodyText)
-        }
-
-        let decoded = try decoder.decode(Response.self, from: data)
-        let text = decoded.content
-            .compactMap { $0.type == "text" ? $0.text : nil }
-            .joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
 
         // Claude sometimes wraps JSON in a ```json fence — strip if present.
         let jsonText = Self.extractJSON(from: text)
@@ -156,39 +108,11 @@ actor ClaudeClient {
     func stockSummaries(for inputs: [StockSummaryInput]) async throws -> [String: String] {
         guard !inputs.isEmpty else { return [:] }
 
-        let key = Secrets.anthropicAPIKey
-        guard !key.isEmpty, key.hasPrefix("sk-ant-") else {
-            throw ClaudeError.missingKey
-        }
-
-        let body = Request(
-            model: model,
-            max_tokens: 2500,
+        let text = try await complete(
             system: Self.summarySystemPrompt,
-            messages: [Request.Message(role: "user", content: Self.buildSummaryUserMessage(inputs))]
+            user: Self.buildSummaryUserMessage(inputs),
+            maxTokens: 2500
         )
-
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.setValue(key, forHTTPHeaderField: "x-api-key")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.httpBody = try encoder.encode(body)
-
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw ClaudeError.badResponse(status: -1, body: "no http response")
-        }
-        guard (200...299).contains(http.statusCode) else {
-            let bodyText = String(data: data, encoding: .utf8) ?? ""
-            throw ClaudeError.badResponse(status: http.statusCode, body: bodyText)
-        }
-
-        let decoded = try decoder.decode(Response.self, from: data)
-        let text = decoded.content
-            .compactMap { $0.type == "text" ? $0.text : nil }
-            .joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
 
         let jsonText = Self.extractJSON(from: text)
         guard let jsonData = jsonText.data(using: .utf8) else {
@@ -343,8 +267,8 @@ actor ClaudeClient {
 
     // MARK: - API shapes
 
+    /// Body for the backend proxy; the model is chosen server-side.
     private struct Request: Encodable {
-        let model: String
         let max_tokens: Int
         let system: String
         let messages: [Message]

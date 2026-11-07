@@ -17,6 +17,9 @@ targets:
     platform: iOS
     sources:
       - path: Nexo/Sources
+        excludes:
+          # Old git-ignored key file. Keys now live in the backend; never compile them into the app.
+          - Secrets.swift
       - path: Nexo/Resources
     info:
       path: Nexo/Info.plist
@@ -41,6 +44,8 @@ targets:
       path: Nexo/Nexo.entitlements
       properties:
         aps-environment: development
+        com.apple.developer.applesignin:
+          - Default
     dependencies:
       - target: NexoWidgets
     settings:

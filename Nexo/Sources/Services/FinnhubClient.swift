@@ -1,15 +1,15 @@
 import Foundation
 
 enum FinnhubError: LocalizedError {
-    case missingKey
+    case backend(Error)
     case badResponse(status: Int, body: String)
     case decoding(Error)
     case transport(Error)
 
     var errorDescription: String? {
         switch self {
-        case .missingKey:
-            return "Finnhub API key not set. Open Secrets.swift and paste your key."
+        case .backend(let err):
+            return err.localizedDescription
         case .badResponse(let status, let body):
             return "Finnhub HTTP \(status): \(body.prefix(200))"
         case .decoding(let err):
@@ -20,21 +20,14 @@ enum FinnhubError: LocalizedError {
     }
 }
 
+/// Finnhub market data via the Nexo backend proxy (`/finnhub/...`), which adds the API key
+/// and caches responses at the edge so all users share one upstream rate limit budget.
 actor FinnhubClient {
     static let shared = FinnhubClient()
 
-    private let base = URL(string: "https://finnhub.io/api/v1")!
-    private let session: URLSession
-    private let decoder: JSONDecoder
+    private let decoder = JSONDecoder()
 
-    private init() {
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 15
-        config.urlCache = URLCache(memoryCapacity: 2 * 1024 * 1024, diskCapacity: 16 * 1024 * 1024)
-        config.requestCachePolicy = .useProtocolCachePolicy
-        self.session = URLSession(configuration: config)
-        self.decoder = JSONDecoder()
-    }
+    private init() {}
 
     // MARK: - Endpoints
 
@@ -91,31 +84,15 @@ actor FinnhubClient {
     // MARK: - Core
 
     private func get<T: Decodable>(_ path: String, query: [String: String]) async throws -> T {
-        let key = Secrets.finnhubAPIKey
-        guard !key.isEmpty, key != "PASTE_YOUR_FINNHUB_KEY_HERE" else {
-            throw FinnhubError.missingKey
-        }
-
-        var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
-        var items = query.map { URLQueryItem(name: $0.key, value: $0.value) }
-        items.append(URLQueryItem(name: "token", value: key))
-        components.queryItems = items
-
-        let url = components.url!
         let data: Data
-        let response: URLResponse
         do {
-            (data, response) = try await session.data(from: url)
+            data = try await NexoBackendClient.shared.finnhub(path: path, query: query)
+        } catch NexoBackendError.badResponse(let status, let body) {
+            throw FinnhubError.badResponse(status: status, body: body)
+        } catch NexoBackendError.transport(let err) {
+            throw FinnhubError.transport(err)
         } catch {
-            throw FinnhubError.transport(error)
-        }
-
-        guard let http = response as? HTTPURLResponse else {
-            throw FinnhubError.badResponse(status: -1, body: "no http response")
-        }
-        guard (200...299).contains(http.statusCode) else {
-            let body = String(data: data, encoding: .utf8) ?? ""
-            throw FinnhubError.badResponse(status: http.statusCode, body: body)
+            throw FinnhubError.backend(error)
         }
 
         do {

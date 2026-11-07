@@ -9,11 +9,16 @@
     "deploy": "wrangler deploy",
     "schema:apply": "wrangler d1 execute nexo --file=./schema.sql",
     "schema:apply-remote": "wrangler d1 execute nexo --remote --file=./schema.sql",
+    "migrate:remote": "wrangler d1 execute nexo --remote --file=./migrations/0001_multi_user.sql",
+    "typecheck": "tsc --noEmit",
     "tail": "wrangler tail"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251001.0",
     "typescript": "^5.6.0",
     "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.6.0"
   }
 }

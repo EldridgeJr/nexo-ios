@@ -7,10 +7,10 @@ struct NexoHeader: View {
     var onCalculator: () -> Void = {}
 
     @EnvironmentObject private var avatar: AvatarStore
-    @AppStorage("nexo_user_name") private var userName: String = "Eldridge"
+    @AppStorage("nexo_user_name") private var userName: String = ""
 
     private var avatarLetter: String {
-        String(userName.first ?? "E").uppercased()
+        String(userName.first ?? "N").uppercased()
     }
 
     var body: some View {

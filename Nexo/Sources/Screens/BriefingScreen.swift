@@ -4,7 +4,7 @@ struct BriefingScreen: View {
     @EnvironmentObject private var store: WatchlistStore
     @EnvironmentObject private var briefing: BriefingStore
     @EnvironmentObject private var companyProfiles: CompanyProfileStore
-    @AppStorage("nexo_user_name") private var userName: String = "Eldridge"
+    @AppStorage("nexo_user_name") private var userName: String = ""
     @State private var showCalendar = false
 
     var body: some View {
@@ -65,8 +65,8 @@ struct BriefingScreen: View {
         case 11..<18: greet = "Guten Tag"
         default:      greet = "Guten Abend"
         }
-        let name = userName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Eldridge" : userName
-        return "\(greet),\n\(name)"
+        let name = userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? greet : "\(greet),\n\(name)"
     }
 
     private var pulseDelta: Double {

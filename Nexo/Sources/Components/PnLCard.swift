@@ -10,7 +10,7 @@ import CoreImage.CIFilterBuiltins
 /// Ported pixel-faithfully from design_handoff_pnl_share_card/pnl-card.jsx.
 struct PnLCard: View {
     let trade: Trade
-    var nickname: String = "Eldridge"
+    var nickname: String = "Nexo Trader"
     var glow: CGFloat = 1.15
     /// Optional custom background photo. When set, the card shows a full-bleed,
     /// desaturated + darkened version with legibility scrims, and the abstract
