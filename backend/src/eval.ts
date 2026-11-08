@@ -7,7 +7,7 @@ import { sendPush, DeadDeviceTokenError } from './apns';
 /// evaluates conditions, marks triggered + queues APNs pushes.
 export async function runEvaluation(env: Env): Promise<void> {
     const { results: alerts } = await env.DB.prepare(
-        `SELECT * FROM alerts WHERE status = 'active'`
+        `SELECT * FROM alerts WHERE status = 'active' AND type IN ('price', 'uoa', 'earnings')`
     ).all<Alert>();
     if (!alerts || alerts.length === 0) return;
 
@@ -119,10 +119,7 @@ async function evaluateAlert(
             return await evalUOA(alert);
         case 'earnings':
             return evalEarnings(alert, earningsBySymbol);
-        case 'score':
-            // Chancen score lives in iOS (computed there); v1 backend does not re-compute it.
-            // The iOS app POSTs a manual trigger when score crosses threshold; here we only
-            // evaluate if a fresh quote already pushed score implicitly.
+        default:
             return null;
     }
 }

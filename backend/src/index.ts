@@ -6,6 +6,7 @@ import {
     AppleAuthBody,
     Alert,
     Device,
+    ALERT_TYPES,
 } from './types';
 import { runEvaluation } from './eval';
 import { sendPush, DeadDeviceTokenError } from './apns';
@@ -108,7 +109,8 @@ async function deleteAccount(env: Env, userId: string): Promise<Response> {
 
 async function listAlerts(env: Env, userId: string): Promise<Response> {
     const { results } = await env.DB.prepare(
-        'SELECT * FROM alerts WHERE user_id = ? ORDER BY status DESC, created_at DESC'
+        `SELECT * FROM alerts WHERE user_id = ? AND type IN ('price', 'uoa', 'earnings')
+         ORDER BY status DESC, created_at DESC`
     )
         .bind(userId)
         .all<Alert>();
@@ -118,6 +120,7 @@ async function listAlerts(env: Env, userId: string): Promise<Response> {
 async function createAlert(request: Request, env: Env, userId: string): Promise<Response> {
     const body = await request.json<CreateAlertBody>();
     if (!body.type || !body.symbol) return error('type and symbol are required');
+    if (!ALERT_TYPES.includes(body.type)) return error(`type must be one of ${ALERT_TYPES.join(', ')}`);
 
     const result = await env.DB.prepare(`
         INSERT INTO alerts (user_id, type, symbol, direction, threshold, days_before, status, created_at, note)

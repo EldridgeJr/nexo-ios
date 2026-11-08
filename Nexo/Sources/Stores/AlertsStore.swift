@@ -178,8 +178,6 @@ final class AlertsStore: ObservableObject {
             return "\(alert.symbol) — UOA aktiv"
         case .earnings:
             return "\(alert.symbol) — Earnings naht"
-        case .score:
-            return "\(alert.symbol) — Score-Schwelle erreicht"
         }
     }
 
@@ -189,7 +187,6 @@ final class AlertsStore: ObservableObject {
         case .price:    return "Aktueller Kurs $\(String(format: "%.2f", value))."
         case .uoa:      return "Ungewöhnliche Optionsaktivität — \(Int(value.rounded()))× OI."
         case .earnings: return "Bericht in \(Int(value.rounded())) Tagen."
-        case .score:    return "Chancen-Score auf \(Int(value.rounded()))."
         }
     }
 

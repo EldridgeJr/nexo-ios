@@ -218,8 +218,8 @@ struct AddAlertSheet: View {
 
     private var thresholdField: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NexoLabel(text: type == .score ? "Score-Schwelle" : "Kursschwelle (USD)")
-            TextField(type == .score ? "0–100" : "z. B. 145.50", text: $thresholdText)
+            NexoLabel(text: "Kursschwelle (USD)")
+            TextField("z. B. 145.50", text: $thresholdText)
                 .keyboardType(.decimalPad)
                 .font(NexoFont.space(20, weight: .bold))
                 .foregroundStyle(.white)

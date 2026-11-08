@@ -201,10 +201,6 @@ struct AlertsScreen: View {
         case .earnings:
             let days = alert.daysBefore ?? 3
             return "Erinnerung \(days) Tage vor Earnings"
-        case .score:
-            let dir = alert.direction == .above ? "über" : "unter"
-            let t = alert.threshold.map { String(Int($0)) } ?? "?"
-            return "Chancen-Score \(dir) \(t)"
         }
     }
 
@@ -284,7 +280,6 @@ struct AlertsScreen: View {
         case .price:    return " bei \(Formatter.usd(value))"
         case .uoa:      return " (\(Int(value))× OI)"
         case .earnings: return " (\(Int(value)) Tage)"
-        case .score:    return " (Score \(Int(value)))"
         }
     }
 

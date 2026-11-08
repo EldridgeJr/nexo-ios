@@ -2,7 +2,7 @@ import Foundation
 
 /// What kind of condition the alert watches.
 enum AlertType: String, Codable, CaseIterable, Identifiable {
-    case price, uoa, earnings, score
+    case price, uoa, earnings
     var id: String { rawValue }
 
     var label: String {
@@ -10,7 +10,6 @@ enum AlertType: String, Codable, CaseIterable, Identifiable {
         case .price:    return "Kurs"
         case .uoa:      return "UOA"
         case .earnings: return "Earnings"
-        case .score:    return "Chancen Score"
         }
     }
 
@@ -19,16 +18,15 @@ enum AlertType: String, Codable, CaseIterable, Identifiable {
         case .price:    return "chart.line.uptrend.xyaxis"
         case .uoa:      return "bolt.fill"
         case .earnings: return "calendar"
-        case .score:    return "star.fill"
         }
     }
 
-    var requiresThreshold: Bool { self == .price || self == .score }
-    var requiresDirection: Bool { self == .price || self == .score }
+    var requiresThreshold: Bool { self == .price }
+    var requiresDirection: Bool { self == .price }
     var requiresDaysBefore: Bool { self == .earnings }
 }
 
-/// Above / below for price + score alerts.
+/// Above / below for price alerts.
 enum AlertDirection: String, Codable, CaseIterable, Identifiable {
     case above, below
     var id: String { rawValue }

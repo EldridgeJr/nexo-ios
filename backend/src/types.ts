@@ -1,4 +1,5 @@
-export type AlertType = 'price' | 'uoa' | 'earnings' | 'score';
+export type AlertType = 'price' | 'uoa' | 'earnings';
+export const ALERT_TYPES: readonly AlertType[] = ['price', 'uoa', 'earnings'];
 export type AlertDirection = 'above' | 'below';
 export type AlertStatus = 'active' | 'triggered' | 'disabled';
 

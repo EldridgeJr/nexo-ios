@@ -78,31 +78,6 @@ actor ClaudeClient {
         )
     }
 
-    /// Generates a per-symbol options strategy + 1-2 sentence German rationale for a batch
-    /// of opportunity inputs. Returns a dict keyed by symbol. Symbols omitted from the
-    /// response are treated as "skip" by the caller.
-    func strategies(for inputs: [OpportunityInput]) async throws -> [String: StrategyDecision] {
-        guard !inputs.isEmpty else { return [:] }
-
-        let text = try await complete(
-            system: Self.strategySystemPrompt,
-            user: Self.buildStrategyUserMessage(inputs),
-            maxTokens: 2500
-        )
-
-        // Claude sometimes wraps JSON in a ```json fence — strip if present.
-        let jsonText = Self.extractJSON(from: text)
-        guard let jsonData = jsonText.data(using: .utf8) else {
-            throw ClaudeError.emptyResponse
-        }
-
-        do {
-            return try decoder.decode([String: StrategyDecision].self, from: jsonData)
-        } catch {
-            throw ClaudeError.decoding(error)
-        }
-    }
-
     /// Generates a 2-3 sentence German summary per stock, synthesizing recent headlines
     /// with price action, analyst consensus, options signals, and today's macro context.
     func stockSummaries(for inputs: [StockSummaryInput]) async throws -> [String: String] {
@@ -194,45 +169,6 @@ actor ClaudeClient {
     }
 
     // MARK: - Prompt
-
-    private static let strategySystemPrompt: String = """
-    Du bist ein Options-Trading-Strategist für eine private App. Für jede Aktie entscheidest du die passende Options-Strategie basierend auf den Signalen.
-
-    Verfügbare Strategien:
-    - "longCall": Bullish direktional (Kauf von Calls) — starke Aufwärtsbewegung oder bullische ungewöhnliche Optionsaktivität
-    - "longPut": Bearish direktional (Kauf von Puts) — starke Abwärtsbewegung oder bärische ungewöhnliche Optionsaktivität
-    - "sellPremium": Hohe IV vor Earnings — verkaufe Prämie (Short Straddle / Iron Condor) um die aufgeblähte Volatilität zu ernten
-    - "buyPremium": Niedrige IV vor Katalysator — kaufe Straddle/Strangle um billige Volatilität vor einem bekannten Ereignis zu besitzen
-    - "skip": Kein klares Setup — ignoriere diese Aktie
-
-    Regeln:
-    - Wähle nur dann "skip", wenn die Signale wirklich widersprüchlich oder leer sind (z. B. keine UOA, IV-neutral, kein Earnings-Termin, kein Trend). Bei schwachem aber konsistentem Signal wähle die naheliegendste Strategie und sag in der Rationale klar, dass das Setup leichtgewichtig ist.
-    - Niedriger Score allein ist kein Grund für "skip" — er reflektiert die Signalstärke, nicht das Fehlen einer Richtung.
-
-    Rationale auf Deutsch, 1-2 Sätze, konkret (nenne IV-Level, Earnings-Abstand, UOA-Strikes wenn relevant), keine generischen Phrasen. Bei schwachem Setup explizit kennzeichnen ("Schwaches Signal —", "Vorsichtig —").
-
-    Antworte AUSSCHLIESSLICH mit gültigem JSON in dieser Form — keine Markdown-Fences, keinen Kommentar:
-    {"SYMBOL": {"strategy": "longCall", "rationale": "Kurze Begründung."}, ...}
-
-    Jedes eingegebene Symbol muss im JSON vorkommen.
-    """
-
-    private static func buildStrategyUserMessage(_ inputs: [OpportunityInput]) -> String {
-        let lines = inputs.map { input -> String in
-            var parts: [String] = []
-            parts.append("Delta \(String(format: "%+.2f", input.dailyDelta))%")
-            if let days = input.earningsDays { parts.append("Earnings in \(days)T") }
-            if let iv = input.atmIV { parts.append("IV \(Int((iv * 100).rounded()))%") }
-            if !input.unusualStrikes.isEmpty {
-                let uoa = input.unusualStrikes.map { "\($0.isCall ? "C" : "P") $\(Int($0.strike)) \(Int($0.ratio.rounded()))×OI" }.joined(separator: ", ")
-                parts.append("UOA: \(uoa)")
-            }
-            if let trend = input.analystTrend { parts.append("Analysten: \(trend)") }
-            parts.append("Score \(input.score)")
-            return "\(input.symbol) (\(input.name)) — \(parts.joined(separator: " · "))"
-        }
-        return "Aktien-Setups:\n\n" + lines.joined(separator: "\n")
-    }
 
     private static let systemPrompt: String = """
     Du bist ein deutschsprachiger Markt-Briefing-Assistent für eine private Watchlist-App. \

@@ -10,6 +10,7 @@
     "schema:apply": "wrangler d1 execute nexo --file=./schema.sql",
     "schema:apply-remote": "wrangler d1 execute nexo --remote --file=./schema.sql",
     "migrate:remote": "wrangler d1 execute nexo --remote --file=./migrations/0001_multi_user.sql",
+    "migrate:0002:remote": "wrangler d1 execute nexo --remote --file=./migrations/0002_remove_score_alerts.sql",
     "typecheck": "tsc --noEmit",
     "tail": "wrangler tail"
   },

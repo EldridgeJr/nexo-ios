@@ -32,6 +32,10 @@ final class BriefingStore: ObservableObject {
     @Published private(set) var loadingSymbols: Set<String> = []
     @Published private(set) var noRatingSymbols: Set<String> = []
     @Published private(set) var lastDailyRefresh: Date?
+    /// User-facing note when the AI part could not run (e.g. daily limit reached).
+    @Published private(set) var aiNotice: String?
+    /// True while the user-triggered "Neu analysieren" is running.
+    @Published private(set) var isReanalyzing = false
 
     private let client = FinnhubClient.shared
     private var briefingFile: URL { Self.defaultFile() }
@@ -161,8 +165,10 @@ final class BriefingStore: ObservableObject {
             for (symbol, summary) in summaries {
                 stockSummaries[symbol] = summary
             }
+            aiNotice = nil
             return true
         } catch {
+            noteAIError(error)
             return false
         }
     }
@@ -186,8 +192,13 @@ final class BriefingStore: ObservableObject {
         return days
     }
 
-    /// Force a full refresh regardless of cache freshness (e.g. pull-to-refresh).
-    func forceRefresh(symbols: [String]) async {
+    /// Re-runs the AI analysis regardless of the daily cache. Only triggered by the explicit
+    /// "Neu analysieren" button: it costs AI requests from the user's daily limit,
+    /// so pull-to-refresh deliberately does not call this.
+    func reanalyze(symbols: [String]) async {
+        guard !isReanalyzing else { return }
+        isReanalyzing = true
+        defer { isReanalyzing = false }
         lastDailyRefresh = nil
         await refresh(symbols: symbols)
     }
@@ -301,8 +312,10 @@ final class BriefingStore: ObservableObject {
                 try await ClaudeClient.shared.macroBriefing(from: news)
             }
             macroBriefing = MacroBriefing(summary: summary, generatedAt: Date())
+            aiNotice = nil
             return true
         } catch {
+            noteAIError(error)
             return false
         }
     }
@@ -371,9 +384,33 @@ final class BriefingStore: ObservableObject {
         return true
     }
 
+    private func noteAIError(_ error: Error) {
+        if case ClaudeError.dailyLimitReached = error {
+            aiNotice = "KI-Tageslimit erreicht. Neue Analysen gibt es morgen."
+        }
+    }
+
     // MARK: - Retry
 
-    /// Exponential-backoff retry: 3 attempts, 0.4s → 0.8s → 1.6s.
+    /// Errors that won't go away by asking again a second later. Retrying them would only
+    /// burn AI requests from the user's daily limit.
+    nonisolated private static func isPermanent(_ error: Error) -> Bool {
+        switch error {
+        case ClaudeError.dailyLimitReached, ClaudeError.emptyResponse, ClaudeError.decoding:
+            return true
+        case ClaudeError.badResponse(let status, _), FinnhubError.badResponse(let status, _):
+            return (400..<500).contains(status) && status != 429
+        case ClaudeError.backend(let inner), FinnhubError.backend(let inner):
+            if case NexoBackendError.sessionExpired = inner { return true }
+            if case NexoBackendError.notSignedIn = inner { return true }
+            if case NexoBackendError.rateLimited = inner { return true }
+            return false
+        default:
+            return false
+        }
+    }
+
+    /// Exponential-backoff retry: 3 attempts, 0.4s → 0.8s → 1.6s. Permanent errors fail fast.
     private func withRetry<T>(
         attempts: Int = 3,
         baseDelay: Duration = .milliseconds(400),
@@ -385,6 +422,7 @@ final class BriefingStore: ObservableObject {
                 return try await op()
             } catch {
                 lastError = error
+                if Self.isPermanent(error) { break }
                 if attempt < attempts - 1 {
                     try? await Task.sleep(for: baseDelay * (1 << attempt))
                 }

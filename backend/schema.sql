@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS devices (
 CREATE TABLE IF NOT EXISTS alerts (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id         TEXT,
-    type            TEXT    NOT NULL CHECK(type IN ('price', 'uoa', 'earnings', 'score')),
+    type            TEXT    NOT NULL CHECK(type IN ('price', 'uoa', 'earnings')),
     symbol          TEXT    NOT NULL,
     direction       TEXT    CHECK(direction IN ('above', 'below') OR direction IS NULL),
     threshold       REAL,

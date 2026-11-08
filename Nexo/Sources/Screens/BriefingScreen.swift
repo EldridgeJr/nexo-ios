@@ -14,6 +14,7 @@ struct BriefingScreen: View {
                 if store.symbols.isEmpty {
                     emptyState
                 } else {
+                    analysisBar
                     ForEach(store.symbols, id: \.self) { symbol in
                         if let entry = store.data[symbol] {
                             briefingCard(
@@ -37,6 +38,60 @@ struct BriefingScreen: View {
                 .environmentObject(store)
                 .environmentObject(companyProfiles)
         }
+    }
+
+    // MARK: - Analysis status
+
+    /// When the AI analysis was made, plus the only way to force a new one.
+    private var analysisBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Text(analysisStatus)
+                    .font(NexoFont.manrope(12))
+                    .foregroundStyle(NexoColor.onSurfaceVariant)
+                Spacer()
+                Button {
+                    Task { await briefing.reanalyze(symbols: store.symbols) }
+                } label: {
+                    HStack(spacing: 6) {
+                        if briefing.isReanalyzing {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(NexoColor.primaryFixed)
+                        } else {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        Text("NEU ANALYSIEREN")
+                            .font(NexoFont.space(10, weight: .bold))
+                            .tracking(0.18 * 10)
+                    }
+                    .foregroundStyle(NexoColor.primaryFixed)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 32)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .stroke(NexoColor.primaryFixed.opacity(0.4), lineWidth: 1)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(briefing.isReanalyzing)
+                .accessibilityHint("Erstellt die KI-Analyse neu. Zählt zum Tageslimit.")
+            }
+            if let notice = briefing.aiNotice {
+                Text(notice)
+                    .font(NexoFont.manrope(12))
+                    .foregroundStyle(NexoColor.neutral)
+            }
+        }
+    }
+
+    private var analysisStatus: String {
+        if briefing.isReanalyzing { return "Analyse wird erstellt …" }
+        guard let date = briefing.lastDailyRefresh else { return "Noch keine Analyse für heute" }
+        let time = date.formatted(date: .omitted, time: .shortened)
+        return Calendar.current.isDateInToday(date) ? "KI-Analyse von heute, \(time)" : "KI-Analyse vom \(date.formatted(date: .abbreviated, time: .shortened))"
     }
 
     // MARK: - Greeting

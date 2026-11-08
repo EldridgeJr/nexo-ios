@@ -9,6 +9,7 @@ struct ContentView: View {
     @AppStorage("nexo_route") private var storedRoute: String = Route.watchlist.rawValue
     @EnvironmentObject private var watchlist: WatchlistStore
     @EnvironmentObject private var briefing: BriefingStore
+    @EnvironmentObject private var alerts: AlertsStore
     @EnvironmentObject private var avatar: AvatarStore
     @State private var showAddSheet = false
     @State private var showSettingsSheet = false
@@ -35,11 +36,7 @@ struct ContentView: View {
                 screen(for: route.wrappedValue)
             }
             .scrollBounceBehavior(.always)
-            .refreshable {
-                async let w: () = watchlist.refresh()
-                async let b: () = briefing.forceRefresh(symbols: watchlist.symbols)
-                _ = await (w, b)
-            }
+            .refreshable { await pullToRefresh(route.wrappedValue) }
 
             BottomNav(route: route)
                 .padding(.top, 12)
@@ -61,6 +58,21 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .nexoAlertTapped)) { _ in
             storedRoute = Route.alerts.rawValue
+        }
+    }
+
+    /// Pull-to-refresh reloads data for the visible tab only. It never forces a new AI
+    /// analysis (that costs requests from the daily limit; see "Neu analysieren").
+    private func pullToRefresh(_ route: Route) async {
+        switch route {
+        case .watchlist, .trades:
+            await watchlist.refresh()
+        case .briefing:
+            async let w: () = watchlist.refresh()
+            async let b: () = briefing.refresh(symbols: watchlist.symbols)
+            _ = await (w, b)
+        case .alerts:
+            await alerts.sync()
         }
     }
 

@@ -42,8 +42,11 @@ npm run schema:apply-remote    # production DB
 Existing single-user database (before accounts existed): run the migration **once** instead:
 
 ```bash
-npm run migrate:remote
+npm run migrate:remote          # 0001: accounts (users, user_id columns, AI usage)
+npm run migrate:0002:remote     # 0002: removes old "Chancen Score" alerts
 ```
+
+Each migration runs exactly once; running one a second time fails with "duplicate column".
 
 Old alerts and devices have no owner after the migration. The **first account that signs in**
 afterwards inherits them, so deploy and sign in with your own Apple ID right away.
