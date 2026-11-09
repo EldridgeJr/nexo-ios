@@ -56,12 +56,6 @@ actor NexoBackendClient {
         let isNew: Bool
     }
 
-    struct MeResponse: Decodable {
-        let userId: String
-        let aiRequestsToday: Int
-        let aiDailyLimit: Int
-    }
-
     /// Exchanges a Sign in with Apple identity token for a Nexo session.
     func signInWithApple(identityToken: String) async throws -> AuthResponse {
         struct Body: Encodable { let identityToken: String }
@@ -71,10 +65,6 @@ actor NexoBackendClient {
             body: Body(identityToken: identityToken),
             authenticated: false
         )
-    }
-
-    func me() async throws -> MeResponse {
-        try await request(path: "/me", method: "GET")
     }
 
     /// Deletes the account and all server-side data (alerts, devices, usage).
@@ -121,12 +111,6 @@ actor NexoBackendClient {
     }
 
     // MARK: - Proxies
-
-    /// Claude Messages via the backend. Returns the raw response JSON
-    /// (`{"content":[{"type":"text","text":...}]}`).
-    func aiMessages(_ body: Encodable) async throws -> Data {
-        try await send(path: "/ai/messages", method: "POST", body: body, authenticated: true)
-    }
 
     /// Finnhub GET via the backend (which adds the API key). Returns the raw response JSON.
     func finnhub(path: String, query: [String: String]) async throws -> Data {

@@ -11,7 +11,6 @@ import {
 import { runEvaluation } from './eval';
 import { sendPush, DeadDeviceTokenError } from './apns';
 import { verifyAppleIdentityToken, issueSessionToken, verifySessionToken, safeEqual } from './auth';
-import { proxyMessages, AiLimitError, AiInputError } from './ai';
 import { proxyFinnhub } from './finnhubProxy';
 
 const json = (data: unknown, status = 200): Response =>
@@ -83,15 +82,8 @@ async function claimLegacyData(env: Env, userId: string): Promise<void> {
     ]);
 }
 
-async function me(env: Env, userId: string): Promise<Response> {
-    const usage = await env.DB.prepare('SELECT count FROM ai_usage WHERE user_id = ? AND day = ?')
-        .bind(userId, new Date().toISOString().slice(0, 10))
-        .first<{ count: number }>();
-    return json({
-        userId,
-        aiRequestsToday: usage?.count ?? 0,
-        aiDailyLimit: parseInt(env.AI_DAILY_LIMIT || '40', 10),
-    });
+function me(userId: string): Response {
+    return json({ userId });
 }
 
 /// App Store guideline 5.1.1(v): accounts created in-app must be deletable in-app.
@@ -99,7 +91,6 @@ async function deleteAccount(env: Env, userId: string): Promise<Response> {
     await env.DB.batch([
         env.DB.prepare('DELETE FROM alerts WHERE user_id = ?').bind(userId),
         env.DB.prepare('DELETE FROM devices WHERE user_id = ?').bind(userId),
-        env.DB.prepare('DELETE FROM ai_usage WHERE user_id = ?').bind(userId),
         env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId),
     ]);
     return new Response(null, { status: 204 });
@@ -262,7 +253,7 @@ export default {
             const userId = token ? await verifySessionToken(token, env) : null;
             if (!userId) return error('unauthorized', 401);
 
-            if (path === '/me' && method === 'GET') return await me(env, userId);
+            if (path === '/me' && method === 'GET') return me(userId);
             if (path === '/account' && method === 'DELETE') return await deleteAccount(env, userId);
             if (path === '/devices/register' && method === 'POST') return await registerDevice(request, env, userId);
             if (path === '/devices/unregister' && method === 'POST') return await unregisterDevice(request, env, userId);
@@ -273,15 +264,6 @@ export default {
                 const id = parseInt(alertIdMatch[1], 10);
                 if (method === 'PATCH') return await updateAlert(id, request, env, userId);
                 if (method === 'DELETE') return await deleteAlert(id, env, userId);
-            }
-            if (path === '/ai/messages' && method === 'POST') {
-                try {
-                    return json(await proxyMessages(request, env, userId));
-                } catch (err) {
-                    if (err instanceof AiLimitError) return error(err.message, 429);
-                    if (err instanceof AiInputError) return error(err.message, 400);
-                    throw err;
-                }
             }
             if (path.startsWith('/finnhub/') && method === 'GET') return await proxyFinnhub(url, env, ctx);
 

@@ -20,7 +20,7 @@ struct SignInScreen: View {
                 .foregroundStyle(.white)
                 .padding(.top, 20)
 
-            Text("Watchlist, Alarme und KI-Briefings für dein Options-Trading.")
+            Text("Watchlist, Earnings-Kalender und Alarme für dein Options-Trading.")
                 .font(NexoFont.manrope(15))
                 .foregroundStyle(NexoColor.onSurfaceVariant)
                 .multilineTextAlignment(.center)

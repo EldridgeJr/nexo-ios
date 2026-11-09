@@ -15,14 +15,11 @@ database_id = "d3ef45df-cd7c-4d7e-ac7f-c6228d71e69d"
 
 [vars]
 APPLE_BUNDLE_ID = "com.eldridge.nexo"   # Sign in with Apple audience
-ANTHROPIC_MODEL = "claude-sonnet-4-6"   # model for all AI requests (was hardcoded in the app)
-AI_DAILY_LIMIT = "40"                   # Claude requests per user per UTC day
 
 # Secrets (set via `wrangler secret put`):
 # - SESSION_SECRET — signs user session tokens (random, never leaves the Worker)
 # - ADMIN_SECRET — guards /admin/* only (random, never shipped in the app)
 # - FINNHUB_API_KEY — Finnhub key (moved out of the app)
-# - ANTHROPIC_API_KEY — Anthropic key (moved out of the app)
 # - APNS_KEY_ID — set when Apple Developer is approved
 # - APNS_TEAM_ID — set when Apple Developer is approved
 # - APNS_BUNDLE_ID — com.eldridge.nexo

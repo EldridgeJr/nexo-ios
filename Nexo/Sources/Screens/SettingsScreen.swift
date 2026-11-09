@@ -14,7 +14,6 @@ struct SettingsScreen: View {
     @State private var notificationsEnabled = false
     @State private var photosItem: PhotosPickerItem?
     @State private var pendingImage: UIImage?
-    @State private var usage: NexoBackendClient.MeResponse?
     @State private var showDeleteConfirm = false
     @State private var accountError: String?
 
@@ -41,7 +40,6 @@ struct SettingsScreen: View {
         }
         .preferredColorScheme(.dark)
         .task { await refreshNotificationStatus() }
-        .task { usage = try? await NexoBackendClient.shared.me() }
         .confirmationDialog(
             "Konto löschen?",
             isPresented: $showDeleteConfirm,
@@ -130,7 +128,7 @@ struct SettingsScreen: View {
                     .background(NexoColor.surfaceLow)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
             }
-            Text(userName.isEmpty ? "Wird im Briefing-Gruß und auf der PnL-Karte verwendet." : "Wird im Briefing-Gruß verwendet (\"Guten Tag, \(userName)\").")
+            Text("Wird auf deiner PnL-Karte angezeigt.")
                 .font(NexoFont.manrope(11))
                 .foregroundStyle(NexoColor.onSurfaceMuted)
         }
@@ -270,16 +268,6 @@ struct SettingsScreen: View {
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             NexoLabel(text: "Konto", color: NexoColor.primaryFixed)
-
-            if let usage {
-                VStack(alignment: .leading, spacing: 0) {
-                    aboutRow(label: "KI-Anfragen heute", value: "\(usage.aiRequestsToday) / \(usage.aiDailyLimit)")
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
-                .background(NexoColor.surfaceLow)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-            }
 
             accountButton(title: "Abmelden", icon: "rectangle.portrait.and.arrow.right", color: NexoColor.primaryFixed) {
                 Task {

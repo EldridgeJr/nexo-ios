@@ -5,7 +5,7 @@ import UIKit
 struct NexoApp: App {
     @UIApplicationDelegateAdaptor(NexoAppDelegate.self) private var appDelegate
     @StateObject private var watchlist = WatchlistStore()
-    @StateObject private var briefing = BriefingStore()
+    @StateObject private var earnings = EarningsStore()
     @StateObject private var trades = TradesStore()
     @StateObject private var alerts = AlertsStore()
     @StateObject private var avatar = AvatarStore()
@@ -24,7 +24,7 @@ struct NexoApp: App {
                 if auth.isSignedIn {
                     ContentView()
                         .environmentObject(watchlist)
-                        .environmentObject(briefing)
+                        .environmentObject(earnings)
                         .environmentObject(trades)
                         .environmentObject(alerts)
                         .environmentObject(avatar)

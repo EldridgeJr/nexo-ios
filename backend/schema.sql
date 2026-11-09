@@ -33,14 +33,6 @@ CREATE TABLE IF NOT EXISTS alerts (
     note            TEXT
 );
 
--- Per-user daily counter for the Claude proxy.
-CREATE TABLE IF NOT EXISTS ai_usage (
-    user_id     TEXT    NOT NULL,
-    day         TEXT    NOT NULL,               -- YYYY-MM-DD (UTC)
-    count       INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (user_id, day)
-);
-
 CREATE INDEX IF NOT EXISTS idx_alerts_status_symbol ON alerts(status, symbol);
 CREATE INDEX IF NOT EXISTS idx_alerts_status        ON alerts(status);
 CREATE INDEX IF NOT EXISTS idx_alerts_user          ON alerts(user_id);

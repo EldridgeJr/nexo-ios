@@ -16,7 +16,7 @@ private enum LogoCache {
 /// before caching, avoiding the giant decoded UIImage problem.
 ///
 /// Finnhub/Yahoo serve logos up to 1000×1000 PNGs — decoded at native size that's
-/// ~4 MB each, and with ~50+ AsyncImages in the watchlist + briefing + chancen +
+/// ~4 MB each, and with ~50+ AsyncImages in the watchlist + earnings +
 /// alerts views, memory blows up quickly. This view decodes at the actual display
 /// size (e.g. 44pt × 3x = 132×132 px) — typically ~70 KB per image.
 struct CachedRemoteImage<Placeholder: View>: View {

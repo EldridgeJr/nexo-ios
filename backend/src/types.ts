@@ -60,13 +60,8 @@ export interface Env {
     /// Guards /admin/* endpoints only. Never shipped in the app.
     ADMIN_SECRET: string;
     FINNHUB_API_KEY: string;
-    ANTHROPIC_API_KEY: string;
     /// Sign in with Apple audience = the app's bundle ID (wrangler.toml [vars]).
     APPLE_BUNDLE_ID: string;
-    /// Claude model used for all AI requests (wrangler.toml [vars]).
-    ANTHROPIC_MODEL: string;
-    /// Max AI requests per user per UTC day (wrangler.toml [vars]).
-    AI_DAILY_LIMIT: string;
     APNS_KEY_ID?: string;
     APNS_TEAM_ID?: string;
     APNS_BUNDLE_ID?: string;

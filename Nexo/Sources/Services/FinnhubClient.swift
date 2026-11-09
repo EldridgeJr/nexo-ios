@@ -43,29 +43,13 @@ actor FinnhubClient {
         try await get("/search", query: ["q": query])
     }
 
-    func companyNews(symbol: String, from: Date, to: Date) async throws -> [NewsArticle] {
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withFullDate]
-        return try await get(
-            "/company-news",
-            query: [
-                "symbol": symbol,
-                "from": fmt.string(from: from),
-                "to": fmt.string(from: to),
-            ]
-        )
-    }
-
-    func recommendations(symbol: String) async throws -> [RecommendationTrend] {
-        try await get("/stock/recommendation", query: ["symbol": symbol])
-    }
-
     func metrics(symbol: String) async throws -> CompanyMetrics {
         try await get("/stock/metric", query: ["symbol": symbol, "metric": "all"])
     }
 
-    func generalNews() async throws -> [NewsArticle] {
-        try await get("/news", query: ["category": "general"])
+    /// Actual vs. estimated EPS for the most recent quarters (free tier returns 4).
+    func earningsSurprises(symbol: String) async throws -> [EarningsSurprise] {
+        try await get("/stock/earnings", query: ["symbol": symbol, "limit": "4"])
     }
 
     func earningsCalendar(from: Date, to: Date) async throws -> [EarningsCalendarEvent] {

@@ -1,16 +1,15 @@
 # Nexo Backend
 
-Cloudflare Worker behind the Nexo app: accounts, alerts, push, and the Claude/Finnhub proxies.
+Cloudflare Worker behind the Nexo app: accounts, alerts, push, and the Finnhub proxy.
 
 ## What it does
 
 - **Auth:** verifies Sign in with Apple identity tokens (`POST /auth/apple`) and issues
   Nexo session tokens (HS256, 90 days). Every other app endpoint requires one.
 - **REST API** for the iOS app: alert CRUD and device registration, all scoped to the signed-in user.
-- **Proxies:** `/ai/messages` (Claude; model pinned server-side, `max_tokens` capped,
-  `AI_DAILY_LIMIT` requests per user per day) and `/finnhub/*` (allow-listed endpoints, edge-cached).
+- **Finnhub proxy:** `/finnhub/*` (allow-listed endpoints, edge-cached) so the API key never ships in the app.
 - **Cron evaluator** runs every minute during US market hours. Fetches Yahoo quotes + options chains + Finnhub earnings, checks active alerts, marks triggered, and pushes to the **alert owner's** devices only (dead tokens are pruned).
-- **D1 storage** for users, alerts, devices and AI usage counters.
+- **D1 storage** for users, alerts and devices.
 
 ## One-time setup
 
@@ -42,8 +41,9 @@ npm run schema:apply-remote    # production DB
 Existing single-user database (before accounts existed): run the migration **once** instead:
 
 ```bash
-npm run migrate:remote          # 0001: accounts (users, user_id columns, AI usage)
+npm run migrate:remote          # 0001: accounts (users, user_id columns)
 npm run migrate:0002:remote     # 0002: removes old "Chancen Score" alerts
+npm run migrate:0003:remote     # 0003: removes the AI usage table
 ```
 
 Each migration runs exactly once; running one a second time fails with "duplicate column".
@@ -60,15 +60,14 @@ npx wrangler secret put SESSION_SECRET
 # Guards /admin/* only. Generate a different random value; never put it in the app.
 npx wrangler secret put ADMIN_SECRET
 
-# API keys that used to be compiled into the app:
+# Finnhub API key (used to be compiled into the app):
 npx wrangler secret put FINNHUB_API_KEY
-npx wrangler secret put ANTHROPIC_API_KEY
 
 # The old SHARED_SECRET is no longer used:
 npx wrangler secret delete SHARED_SECRET
 ```
 
-Non-secret settings (`APPLE_BUNDLE_ID`, `ANTHROPIC_MODEL`, `AI_DAILY_LIMIT`) are in
+The non-secret setting `APPLE_BUNDLE_ID` is in
 `wrangler.toml` under `[vars]`.
 
 The four `APNS_*` secrets stay unset until the Apple Developer account is approved
@@ -127,7 +126,7 @@ Admin endpoints require `Authorization: Bearer <ADMIN_SECRET>`.
 |---|---|---|---|---|
 | GET | `/` | – | – | health check |
 | POST | `/auth/apple` | – | `{identityToken}` | `{token, userId, isNew}` |
-| GET | `/me` | session | – | `{userId, aiRequestsToday, aiDailyLimit}` |
+| GET | `/me` | session | – | `{userId}` |
 | DELETE | `/account` | session | – | 204, deletes user + alerts + devices + usage |
 | POST | `/devices/register` | session | `{token, environment: "sandbox"\|"production"}` | `{ok}` |
 | POST | `/devices/unregister` | session | `{token}` | `{ok}` |
@@ -135,7 +134,6 @@ Admin endpoints require `Authorization: Bearer <ADMIN_SECRET>`.
 | POST | `/alerts` | session | `{type, symbol, direction?, threshold?, days_before?, note?}` | new `Alert` |
 | PATCH | `/alerts/:id` | session | partial fields | updated `Alert` (404 if not yours) |
 | DELETE | `/alerts/:id` | session | – | 204 |
-| POST | `/ai/messages` | session | `{system, messages, max_tokens}` | `{content:[{type:"text",text}]}`, 429 over the daily limit |
 | GET | `/finnhub/<path>` | session | query string | Finnhub JSON (allow-listed paths only) |
 | POST | `/admin/test-push` | admin | `{userId?}` | `{sent, failures}` |
 | POST | `/admin/run-eval` | admin | – | `{ok}` |

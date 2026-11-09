@@ -12,10 +12,8 @@ const ALLOWED: Record<string, number> = {
     '/quote': 15,
     '/stock/profile2': 24 * 3600,
     '/search': 3600,
-    '/company-news': 600,
-    '/stock/recommendation': 6 * 3600,
     '/stock/metric': 6 * 3600,
-    '/news': 300,
+    '/stock/earnings': 6 * 3600,
     '/calendar/earnings': 3600,
 };
 

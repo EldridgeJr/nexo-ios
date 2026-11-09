@@ -1,14 +1,14 @@
 import SwiftUI
 
 enum Route: String, CaseIterable, Identifiable {
-    case watchlist, briefing, trades, alerts
+    case watchlist, earnings, trades, alerts
     var id: String { rawValue }
 }
 
 struct ContentView: View {
     @AppStorage("nexo_route") private var storedRoute: String = Route.watchlist.rawValue
     @EnvironmentObject private var watchlist: WatchlistStore
-    @EnvironmentObject private var briefing: BriefingStore
+    @EnvironmentObject private var earnings: EarningsStore
     @EnvironmentObject private var alerts: AlertsStore
     @EnvironmentObject private var avatar: AvatarStore
     @State private var showAddSheet = false
@@ -61,16 +61,13 @@ struct ContentView: View {
         }
     }
 
-    /// Pull-to-refresh reloads data for the visible tab only. It never forces a new AI
-    /// analysis (that costs requests from the daily limit; see "Neu analysieren").
+    /// Pull-to-refresh reloads data for the visible tab only.
     private func pullToRefresh(_ route: Route) async {
         switch route {
         case .watchlist, .trades:
             await watchlist.refresh()
-        case .briefing:
-            async let w: () = watchlist.refresh()
-            async let b: () = briefing.refresh(symbols: watchlist.symbols)
-            _ = await (w, b)
+        case .earnings:
+            await earnings.refresh(watchlist: watchlist.symbols, force: true)
         case .alerts:
             await alerts.sync()
         }
@@ -80,7 +77,7 @@ struct ContentView: View {
     private func screen(for route: Route) -> some View {
         switch route {
         case .watchlist: WatchlistScreen(onAdd: { showAddSheet = true })
-        case .briefing:  BriefingScreen()
+        case .earnings:  EarningsScreen()
         case .trades:    TradesScreen()
         case .alerts:    AlertsScreen()
         }
