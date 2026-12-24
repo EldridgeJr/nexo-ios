@@ -3,20 +3,32 @@ import SwiftUI
 struct TradesScreen: View {
     @EnvironmentObject private var store: TradesStore
 
+    @AppStorage("nexo_trades_section") private var section: Section = .cards
     @State private var showAdd = false
     @State private var cardTrade: Trade?
     @State private var editTrade: Trade?
 
+    private enum Section: String {
+        case cards, months
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.bottom, 8)
-            subtitle.padding(.bottom, 28)
+            subtitle.padding(.bottom, 20)
+            SegmentedControl(options: [(Section.cards, "Karten"), (.months, "Monate")], selection: $section)
+                .padding(.bottom, 20)
 
-            if store.trades.isEmpty {
-                emptyState
-            } else {
-                tradeList.padding(.bottom, 24)
-                addCTA
+            switch section {
+            case .months:
+                MonthlyPnLView()
+            case .cards:
+                if store.trades.isEmpty {
+                    emptyState
+                } else {
+                    tradeList.padding(.bottom, 24)
+                    addCTA
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -42,7 +54,9 @@ struct TradesScreen: View {
     }
 
     private var subtitle: some View {
-        Text("Erfasse abgeschlossene Options-Trades und erzeuge teilbare PnL-Karten.")
+        Text(section == .cards
+             ? "Erfasse abgeschlossene Options-Trades und erzeuge teilbare PnL-Karten."
+             : "Deine realisierten Gewinne und Verluste pro Monat aus IBKR-Auszügen.")
             .font(NexoFont.manrope(13))
             .foregroundStyle(NexoColor.onSurfaceVariant)
             .fixedSize(horizontal: false, vertical: true)

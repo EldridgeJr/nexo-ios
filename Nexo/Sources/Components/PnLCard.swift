@@ -2,14 +2,138 @@ import SwiftUI
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
-/// The shareable profit/loss card for a closed option trade — "Kinetic Architect"
+/// Everything the card prints, already formatted. Built from a single trade or a whole month.
+struct PnLCardData: Equatable {
+    struct Stat: Equatable, Identifiable {
+        let label: String
+        let value: String
+        let accent: Bool
+        var id: String { label }
+    }
+    struct ChipPart: Equatable {
+        let text: String
+        let bright: Bool
+    }
+
+    let pill: String
+    let pillIsUp: Bool
+    let chipParts: [ChipPart]
+    let period: String
+    let isProfit: Bool
+    let percent: String
+    let amount: String
+    let stats: [Stat]
+    let date: String
+}
+
+extension PnLCardData {
+    init(trade: Trade) {
+        let strike = trade.strike == floor(trade.strike)
+            ? "$\(Int(trade.strike))" : "$" + String(format: "%.1f", trade.strike)
+        let percent = Self.percent(trade.pnlPercent)
+        self.init(
+            pill: trade.right.label.uppercased(),
+            pillIsUp: trade.right == .call,
+            chipParts: [
+                .init(text: trade.symbol, bright: true),
+                .init(text: "\(strike) Strike", bright: true),
+                .init(text: "Exp. \(Self.date("MMM d, yyyy", trade.expiration))", bright: false),
+                .init(text: "\(trade.contracts)× Contracts", bright: false),
+            ],
+            period: Self.date("MMMM yyyy", trade.closeDate),
+            isProfit: trade.pnlAbsolute >= 0,
+            percent: percent,
+            amount: Self.signedMoney(trade.pnlAbsolute, .usd),
+            stats: [
+                .init(label: "P&L %", value: percent, accent: true),
+                .init(label: "Premium (Cost)", value: Self.money(trade.costBasis, .usd), accent: false),
+                .init(label: "Current Value", value: Self.money(trade.proceeds, .usd), accent: true),
+            ],
+            date: Self.date("MMM d, yyyy", trade.closeDate)
+        )
+    }
+
+    init(month: MonthDetail) {
+        let percent = month.percent.map(Self.percent) ?? "–"
+        let days = [month.firstDay, month.lastDay].map { Self.day($0) }
+        self.init(
+            pill: "MONTH",
+            pillIsUp: month.amount >= 0,
+            chipParts: [
+                .init(text: "Options", bright: true),
+                .init(text: "\(month.closingCount) Trades", bright: true),
+                .init(text: "\(Int(month.quantity.rounded()))× Contracts", bright: false),
+            ],
+            period: Self.date("MMMM yyyy", Self.day(month.firstDay)),
+            isProfit: month.amount >= 0,
+            percent: percent,
+            amount: Self.signedMoney(month.amount, month.currency),
+            stats: [
+                .init(label: "P&L %", value: percent, accent: true),
+                .init(label: "Trades", value: "\(month.closingCount)", accent: false),
+                .init(label: "Win Rate", value: "\(Int((month.winRate * 100).rounded()))%", accent: true),
+            ],
+            date: month.firstDay == month.lastDay
+                ? Self.date("MMM d, yyyy", days[0])
+                : "\(Self.date("MMM d", days[0])) – \(Self.date("MMM d, yyyy", days[1]))"
+        )
+    }
+
+    // MARK: Formatting
+
+    private static func date(_ format: String, _ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = format
+        return f.string(from: date)
+    }
+
+    /// "2026-04-07" → local date, for formatting only.
+    private static func day(_ text: String) -> Date {
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return .distantPast }
+        return Calendar(identifier: .gregorian)
+            .date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)) ?? .distantPast
+    }
+
+    // U+2212 minus for negatives, tabular-friendly. Exact amounts with grouping
+    // ("$1,860") — K-abbreviation only from 100K up, where rounding is negligible.
+    private static func money(_ n: Double, _ currency: PnLCurrency) -> String {
+        let neg = n < 0
+        let abs = Swift.abs(n)
+        let symbol = currency == .eur ? "€" : "$"
+        let nf = NumberFormatter()
+        nf.locale = Locale(identifier: "en_US")
+        nf.numberStyle = .decimal
+        let body: String
+        if abs >= 100_000 {
+            let r = (abs / 100).rounded() / 10
+            nf.maximumFractionDigits = 1
+            body = symbol + (nf.string(from: NSNumber(value: r)) ?? "\(r)") + "K"
+        } else {
+            nf.maximumFractionDigits = 0
+            body = symbol + (nf.string(from: NSNumber(value: abs.rounded())) ?? "\(Int(abs))")
+        }
+        return (neg ? "\u{2212}" : "") + body
+    }
+
+    private static func signedMoney(_ n: Double, _ currency: PnLCurrency) -> String {
+        (n >= 0 ? "+" : "\u{2212}") + money(Swift.abs(n), currency)
+    }
+
+    private static func percent(_ p: Double) -> String {
+        (p >= 0 ? "+" : "\u{2212}") + String(format: "%.2f", Swift.abs(p)) + "%"
+    }
+}
+
+/// The shareable profit/loss card for a closed option trade or a whole month — "Kinetic Architect"
 /// design (Nexo "Financial Futurism"). Rendered at native 1080×1920 (9:16) so
 /// `ImageRenderer` produces a crisp social-share PNG; the preview scales it down.
 ///
 /// Sentiment is derived from the numbers: profit → chartreuse, loss → coral.
 /// Ported pixel-faithfully from design_handoff_pnl_share_card/pnl-card.jsx.
 struct PnLCard: View {
-    let trade: Trade
+    let data: PnLCardData
     var nickname: String = "Nexo Trader"
     var glow: CGFloat = 1.15
     /// Optional custom background photo. When set, the card shows a full-bleed,
@@ -37,12 +161,7 @@ struct PnLCard: View {
         positive ? (227, 247, 12) : (255, 115, 81)
     }
 
-    // MARK: - Derived data
-    private var positive: Bool { trade.pnlAbsolute >= 0 }
-    private var pnl: Double { trade.pnlAbsolute }
-    private var pct: Double { trade.pnlPercent }
-    private var entry: Double { trade.costBasis }
-    private var value: Double { trade.proceeds }
+    private var positive: Bool { data.isProfit }
 
     var body: some View {
         ZStack {
@@ -68,19 +187,11 @@ struct PnLCard: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            ContractChip(
-                optionType: trade.right.label.uppercased(),
-                isCall: trade.right == .call,
-                ticker: trade.symbol,
-                strike: strikeLabel,
-                expiry: expiryLabel,
-                contracts: trade.contracts,
-                accent: accent
-            )
+            ContractChip(pill: data.pill, pillIsUp: data.pillIsUp, parts: data.chipParts)
 
             // Hero block — optical center, nudged up by 20.
             VStack(alignment: .leading, spacing: 0) {
-                micro(periodLabel, size: 26, tracking: 0.28, color: Color(hex: 0x9A9A98))
+                micro(data.period, size: 26, tracking: 0.28, color: Color(hex: 0x9A9A98))
                     .padding(.bottom, 36)
 
                 // PROFIT / LOSS row, seated low above the stat panel.
@@ -94,7 +205,7 @@ struct PnLCard: View {
 
                 // Hero % + signed $ (amount centered under the %).
                 VStack(alignment: .center, spacing: 0) {
-                    Text(fmtPct(pct))
+                    Text(data.percent)
                         .font(sg(heroFontSize, .black))
                         .tracking(-0.03 * heroFontSize)
                         .foregroundStyle(accent)
@@ -109,7 +220,7 @@ struct PnLCard: View {
                         .frame(height: heroFontSize * 1.3)
                         .shadow(color: accent.opacity(0.45 * glow), radius: 40 * glow)
 
-                    Text(fmtSignedUSD(pnl))
+                    Text(data.amount)
                         .font(sg(72, .bold))
                         .tracking(-0.03 * 72)
                         .foregroundStyle(.white)
@@ -124,11 +235,7 @@ struct PnLCard: View {
             .padding(.top, -20)
 
             // Frosted stat panel.
-            StatPanel(rows: [
-                .init(label: "P&L %", value: fmtPct(pct), accent: true),
-                .init(label: "Premium (Cost)", value: fmtUSD(entry), accent: false),
-                .init(label: "Current Value", value: fmtUSD(value), accent: true),
-            ], accent: accent)
+            StatPanel(rows: data.stats, accent: accent)
 
             // Footer.
             HStack(alignment: .bottom) {
@@ -137,7 +244,7 @@ struct PnLCard: View {
                         .font(sg(30, .bold))
                         .tracking(-0.01 * 30)
                         .foregroundStyle(.white)
-                    micro(dateLabel, size: 22, tracking: 0.2, color: Color(hex: 0x767575))
+                    micro(data.date, size: 22, tracking: 0.2, color: Color(hex: 0x767575))
                 }
                 Spacer()
             }
@@ -208,27 +315,11 @@ struct PnLCard: View {
         }
     }
 
-    // MARK: - Labels & formatting
-
-    private var strikeLabel: String {
-        let s = trade.strike
-        return s == floor(s) ? "$\(Int(s))" : "$" + String(format: "%.1f", s)
-    }
-    private var expiryLabel: String { Self.df("MMM d, yyyy", trade.expiration).uppercased() }
-    private var periodLabel: String { Self.df("MMMM yyyy", trade.closeDate) }
-    private var dateLabel: String { Self.df("MMM d, yyyy", trade.closeDate).uppercased() }
-
-    private static func df(_ format: String, _ date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US")
-        f.dateFormat = format
-        return f.string(from: date)
-    }
+    // MARK: - Type
 
     /// Auto-fit hero font so the % string never overruns the 920pt content width.
     private var heroFontSize: CGFloat {
-        let str = fmtPct(pct)
-        let fit = 920 / (CGFloat(str.count) * 0.60)
+        let fit = 920 / (CGFloat(data.percent.count) * 0.60)
         return min(240, fit)
     }
 
@@ -243,46 +334,14 @@ struct PnLCard: View {
             .foregroundStyle(color)
             .lineLimit(1)
     }
-
-    // U+2212 minus for negatives, tabular-friendly. Exact dollars with grouping
-    // ("$1,860") — K-abbreviation only from $100K up, where rounding is negligible.
-    private func fmtUSD(_ n: Double) -> String {
-        let neg = n < 0
-        let abs = Swift.abs(n)
-        let nf = NumberFormatter()
-        nf.locale = Locale(identifier: "en_US")
-        nf.numberStyle = .decimal
-        let body: String
-        if abs >= 100_000 {
-            let r = (abs / 100).rounded() / 10
-            nf.maximumFractionDigits = 1
-            body = "$" + (nf.string(from: NSNumber(value: r)) ?? "\(r)") + "K"
-        } else {
-            nf.maximumFractionDigits = 0
-            body = "$" + (nf.string(from: NSNumber(value: abs.rounded())) ?? "\(Int(abs))")
-        }
-        return (neg ? "\u{2212}" : "") + body
-    }
-
-    private func fmtSignedUSD(_ n: Double) -> String {
-        (n >= 0 ? "+" : "\u{2212}") + fmtUSD(Swift.abs(n))
-    }
-
-    private func fmtPct(_ p: Double) -> String {
-        (p >= 0 ? "+" : "\u{2212}") + String(format: "%.2f", Swift.abs(p)) + "%"
-    }
 }
 
 // MARK: - Contract chip
 
 private struct ContractChip: View {
-    let optionType: String
-    let isCall: Bool
-    let ticker: String
-    let strike: String
-    let expiry: String
-    let contracts: Int
-    let accent: Color
+    let pill: String
+    let pillIsUp: Bool
+    let parts: [PnLCardData.ChipPart]
 
     private let fs: CGFloat = 18
     private func sg(_ size: CGFloat, _ weight: Font.Weight) -> Font {
@@ -303,12 +362,12 @@ private struct ContractChip: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            // Call/Put pill.
+            // Call/Put (or month) pill.
             HStack(spacing: 8) {
-                TrendArrow(positive: isCall)
-                    .fill(isCall ? Color(hex: 0xE3F70C) : Color(hex: 0xFF7351))
+                TrendArrow(positive: pillIsUp)
+                    .fill(pillIsUp ? Color(hex: 0xE3F70C) : Color(hex: 0xFF7351))
                     .frame(width: fs * 0.82, height: fs * 0.82)
-                Text(optionType)
+                Text(pill)
                     .font(sg(fs, .bold))
                     .tracking(0.16 * fs)
                     .foregroundStyle(.white)
@@ -318,13 +377,10 @@ private struct ContractChip: View {
             .background(Color(hex: 0x262626))
             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
 
-            part(ticker, Color(hex: 0xC9C8C6))
-            dot
-            part("\(strike) Strike", Color(hex: 0xC9C8C6))
-            dot
-            part("Exp. \(expiry)", Color(hex: 0x9A9A98))
-            dot
-            part("\(contracts)× Contracts", Color(hex: 0x9A9A98))
+            ForEach(Array(parts.enumerated()), id: \.offset) { index, item in
+                if index > 0 { dot }
+                part(item.text, Color(hex: item.bright ? 0xC9C8C6 : 0x9A9A98))
+            }
         }
         .frame(maxWidth: .infinity)
         .minimumScaleFactor(0.6)
@@ -333,15 +389,8 @@ private struct ContractChip: View {
 
 // MARK: - Stat panel
 
-private struct StatRow: Identifiable {
-    let label: String
-    let value: String
-    let accent: Bool
-    var id: String { label }
-}
-
 private struct StatPanel: View {
-    let rows: [StatRow]
+    let rows: [PnLCardData.Stat]
     let accent: Color
 
     private func sg(_ size: CGFloat, _ weight: Font.Weight) -> Font {

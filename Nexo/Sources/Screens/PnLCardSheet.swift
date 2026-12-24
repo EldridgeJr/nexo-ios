@@ -2,19 +2,76 @@ import SwiftUI
 import PhotosUI
 import Photos
 
-/// The card preview plus actions (share / save to Photos). Reused both as a pushed
-/// step right after creating a trade and as a standalone sheet from the history list.
+/// Custom photo behind a card and how it is treated.
+struct CardBackground {
+    var image: UIImage?
+    var inColor = false
+    var grain = false
+}
+
+/// Card for a single logged trade. Reused both as a pushed step right after creating
+/// a trade and as a standalone sheet from the history list.
 struct PnLCardContent: View {
     @EnvironmentObject private var store: TradesStore
+    /// Local, mutable copy so edits reflect immediately without re-presenting.
+    @State private var trade: Trade
+    @State private var showEdit = false
+
+    init(trade: Trade) {
+        _trade = State(initialValue: trade)
+    }
+
+    var body: some View {
+        PnLCardEditor(
+            data: PnLCardData(trade: trade),
+            background: CardBackground(
+                image: store.backgroundImage(for: trade),
+                inColor: trade.backgroundInColor ?? false,
+                grain: trade.backgroundGrain ?? false
+            ),
+            onPhoto: { image in
+                if let image {
+                    store.setBackgroundImage(image, for: trade)
+                } else {
+                    store.clearBackgroundImage(for: trade)
+                }
+                reload()
+            },
+            onStyle: { inColor, grain in
+                store.setBackgroundStyle(inColor: inColor, grain: grain, for: trade)
+                reload()
+            },
+            onEdit: { showEdit = true }
+        )
+        .sheet(isPresented: $showEdit) {
+            AddTradeSheet(editingTrade: trade, onSaved: { trade = $0 })
+                .environmentObject(store)
+        }
+    }
+
+    /// Keeps the local copy in step, so a later edit does not save an outdated background.
+    private func reload() {
+        trade = store.trades.first { $0.id == trade.id } ?? trade
+    }
+}
+
+/// The card preview plus actions: background photo, style, save to Photos.
+/// Persisting the background is up to the caller.
+struct PnLCardEditor: View {
+    let data: PnLCardData
+    /// Evaluated once on appear, since it reads the photo from disk.
+    private let loadBackground: () -> CardBackground
+    /// New photo, or nil when the photo is removed.
+    let onPhoto: (UIImage?) -> Void
+    let onStyle: (_ inColor: Bool, _ grain: Bool) -> Void
+    let onEdit: (() -> Void)?
+
     @AppStorage("nexo_user_name") private var storedName: String = ""
 
     private var nickname: String {
         let trimmed = storedName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Nexo Trader" : trimmed
     }
-
-    /// Local, mutable copy so edits reflect immediately without re-presenting.
-    @State private var trade: Trade
 
     @State private var rendered: UIImage?
     @State private var showSaved = false
@@ -23,10 +80,20 @@ struct PnLCardContent: View {
     @State private var inColor = false
     @State private var grain = false
     @State private var pickerItem: PhotosPickerItem?
-    @State private var showEdit = false
 
-    init(trade: Trade) {
-        _trade = State(initialValue: trade)
+    /// `background` is the starting state; later changes are reported through the callbacks.
+    init(
+        data: PnLCardData,
+        background: @autoclosure @escaping () -> CardBackground,
+        onPhoto: @escaping (UIImage?) -> Void,
+        onStyle: @escaping (_ inColor: Bool, _ grain: Bool) -> Void,
+        onEdit: (() -> Void)? = nil
+    ) {
+        self.data = data
+        self.loadBackground = background
+        self.onPhoto = onPhoto
+        self.onStyle = onStyle
+        self.onEdit = onEdit
     }
 
     /// Height reserved for the control rows below the card (incl. spacing). When a
@@ -46,7 +113,7 @@ struct PnLCardContent: View {
             VStack(spacing: 20) {
                 Spacer(minLength: 0)
 
-                PnLCard(trade: trade, nickname: nickname, backgroundImage: backgroundImage,
+                PnLCard(data: data, nickname: nickname, backgroundImage: backgroundImage,
                         backgroundInColor: inColor, backgroundGrain: grain)
                     .scaleEffect(s, anchor: .center)
                     .frame(width: PnLCard.size.width * s,
@@ -62,21 +129,16 @@ struct PnLCardContent: View {
         .padding(.vertical, 20)
         .background(NexoColor.background.ignoresSafeArea())
         .task {
-            backgroundImage = store.backgroundImage(for: trade)
-            inColor = trade.backgroundInColor ?? false
-            grain = trade.backgroundGrain ?? false
+            let background = loadBackground()
+            backgroundImage = background.image
+            inColor = background.inColor
+            grain = background.grain
             render()
         }
+        .onChange(of: data) { _, _ in render() }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             Task { await loadPicked(item) }
-        }
-        .sheet(isPresented: $showEdit) {
-            AddTradeSheet(editingTrade: trade, onSaved: { updated in
-                trade = updated
-                render()
-            })
-            .environmentObject(store)
         }
         .overlay(alignment: .top) {
             if showSaved {
@@ -89,10 +151,12 @@ struct PnLCardContent: View {
         VStack(spacing: 12) {
             // Secondary row: edit · background (· reset when a photo is set).
             HStack(spacing: 12) {
-                Button { showEdit = true } label: {
-                    actionLabel(title: "Bearbeiten", icon: "pencil", filled: false)
+                if let onEdit {
+                    Button(action: onEdit) {
+                        actionLabel(title: "Bearbeiten", icon: "pencil", filled: false)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
 
                 PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                     actionLabel(
@@ -174,21 +238,19 @@ struct PnLCardContent: View {
 
     private func toggleColor() {
         inColor.toggle()
-        trade.backgroundInColor = inColor
-        store.setBackgroundStyle(inColor: inColor, grain: grain, for: trade)
+        onStyle(inColor, grain)
         render()
     }
 
     private func toggleGrain() {
         grain.toggle()
-        trade.backgroundGrain = grain
-        store.setBackgroundStyle(inColor: inColor, grain: grain, for: trade)
+        onStyle(inColor, grain)
         render()
     }
 
     @MainActor private func render() {
         let renderer = ImageRenderer(
-            content: PnLCard(trade: trade, nickname: nickname, backgroundImage: backgroundImage,
+            content: PnLCard(data: data, nickname: nickname, backgroundImage: backgroundImage,
                              backgroundInColor: inColor, backgroundGrain: grain)
         )
         // Native card is 1080×1920; scale 1 already yields a full-res share image.
@@ -201,13 +263,13 @@ struct PnLCardContent: View {
     private func loadPicked(_ item: PhotosPickerItem) async {
         guard let data = try? await item.loadTransferable(type: Data.self),
               let img = UIImage(data: data) else { return }
-        store.setBackgroundImage(img, for: trade)
+        onPhoto(img)
         backgroundImage = img
         render()
     }
 
     private func resetBackground() {
-        store.clearBackgroundImage(for: trade)
+        onPhoto(nil)
         backgroundImage = nil
         inColor = false
         grain = false

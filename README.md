@@ -26,13 +26,19 @@ Real-time options-trading terminal for iOS with live watchlists and alerts, AI m
 
 ### iOS app
 
-1. Generate the Xcode project (it is not checked in):
+1. Put your Apple team ID into `Config/Local.xcconfig` (git-ignored), so it survives regenerating:
+
+   ```
+   DEVELOPMENT_TEAM = ABCDE12345
+   ```
+
+2. Generate the Xcode project (it is not checked in):
 
    ```bash
    xcodegen generate
    ```
 
-2. Open `Nexo.xcodeproj`, pick your team under Signing & Capabilities, and run.
+3. Open `Nexo.xcodeproj` and run.
 
 No API keys live in the app. Users sign in with Apple; Claude and Finnhub calls go
 through the backend, which holds the keys. The backend URL is in
@@ -51,7 +57,7 @@ a Cloudflare Worker with its own setup guide (D1 database, secrets via
 | --- | --- |
 | Account (Sign in with Apple ID) | backend `users` table |
 | Alerts, push device tokens | backend, scoped per user |
-| Trades, watchlist, avatar, name | locally on the device |
+| Trades, imported IBKR statements, watchlist, avatar, name | locally on the device |
 
 Accounts can be deleted in-app (Settings → Konto löschen), which removes all server-side data.
 
@@ -59,6 +65,7 @@ Accounts can be deleted in-app (Settings → Konto löschen), which removes all 
 
 ```
 Nexo/                          # iOS app source (screens, stores, services, theme)
+NexoTests/                     # unit tests (invented data only)
 NexoWidgets/                   # WidgetKit extension
 backend/                       # Cloudflare Worker: alert API + cron evaluator + APNs
 design_handoff_pnl_share_card/ # design exploration for the P&L share card
