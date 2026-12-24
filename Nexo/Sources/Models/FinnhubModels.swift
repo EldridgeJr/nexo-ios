@@ -66,48 +66,26 @@ struct SymbolSearchResult: Codable, Identifiable, Equatable {
     var id: String { symbol }
 }
 
-// MARK: - Company news  (GET /company-news?symbol=X&from=Y&to=Z)
+// MARK: - Earnings surprises  (GET /stock/earnings?symbol=X) — free tier: last 4 quarters
 
-struct NewsArticle: Codable, Identifiable, Equatable {
-    let id: Int
-    let category: String?
-    let datetime: TimeInterval
-    let headline: String
-    let image: String?
-    let related: String?
-    let source: String?
-    let summary: String?
-    let url: String
-}
-
-// MARK: - Analyst recommendation  (GET /stock/recommendation?symbol=X)
-
-struct RecommendationTrend: Codable, Equatable {
+struct EarningsSurprise: Codable, Equatable, Identifiable {
     let symbol: String
-    let period: String
-    let strongBuy: Int
-    let buy: Int
-    let hold: Int
-    let sell: Int
-    let strongSell: Int
+    let period: String          // fiscal quarter end, "2026-06-30"
+    let quarter: Int?
+    let year: Int?
+    let actual: Double?
+    let estimate: Double?
+    let surprisePercent: Double?
 
-    /// Map analyst consensus to the three rating buckets used in Briefing cards.
-    var rating: AnalystRating {
-        let bullish = strongBuy + buy
-        let bearish = sell + strongSell
-        let total = bullish + hold + bearish
-        guard total > 0 else { return .neutral }
+    var id: String { "\(symbol)-\(period)" }
 
-        if Double(bullish) / Double(total) >= 0.5 { return .strongBuy }
-        if Double(bearish) / Double(total) >= 0.4 { return .underweight }
-        return .neutral
+    /// "Q2 26" — the company's fiscal quarter; falls back to the quarter-end month ("06/26").
+    var quarterLabel: String {
+        if let quarter, let year { return "Q\(quarter) \(String(year).suffix(2))" }
+        let parts = period.split(separator: "-")
+        guard parts.count >= 2 else { return period }
+        return "\(parts[1])/\(parts[0].suffix(2))"
     }
-}
-
-enum AnalystRating: String {
-    case strongBuy   = "Starker Kauf"
-    case neutral     = "Neutral"
-    case underweight = "Untergewichten"
 }
 
 // MARK: - Earnings calendar  (GET /calendar/earnings?from=Y&to=Z)
@@ -129,7 +107,7 @@ struct EarningsCalendarEvent: Codable, Equatable, Identifiable {
 
     var id: String { "\(symbol)-\(date)" }
 
-    /// Localised window label for the briefing card.
+    /// Localised window label for the earnings card.
     var sessionLabel: String? {
         switch hour {
         case "bmo": return "Vor Börseneröffnung"

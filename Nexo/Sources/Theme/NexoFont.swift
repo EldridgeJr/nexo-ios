@@ -6,15 +6,19 @@ import SwiftUI
 /// rest of the codebase doesn't need to change. Both call sites resolve to the
 /// same family but with the weight you pass in.
 enum NexoFont {
+    /// Family name inside Inter-Variable.ttf. Plain "Inter" is not found and silently
+    /// falls back to a system font without weights.
+    private static let family = "Inter Variable"
+
     /// Display / data / label slot. Slightly tighter than the body variant by default.
     static func space(_ size: CGFloat, weight: Font.Weight = .bold) -> Font {
-        Font.custom("Inter", size: size)
+        Font.custom(family, size: size)
             .weight(weight)
     }
 
     /// Body slot. Default weight is regular so prose stays readable.
     static func manrope(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        Font.custom("Inter", size: size)
+        Font.custom(family, size: size)
             .weight(weight)
     }
 
@@ -22,7 +26,7 @@ enum NexoFont {
     /// Switch the family back to "JetBrainsMono-Regular" if you ever want
     /// monospaced digits again — every call site stays the same.
     static func mono(_ size: CGFloat, weight: Font.Weight = .bold) -> Font {
-        Font.custom("Inter", size: size)
+        Font.custom(family, size: size)
             .weight(weight)
     }
 

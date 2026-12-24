@@ -1,14 +1,15 @@
 import SwiftUI
 
 enum Route: String, CaseIterable, Identifiable {
-    case watchlist, briefing, trades, alerts
+    case watchlist, earnings, trades, alerts
     var id: String { rawValue }
 }
 
 struct ContentView: View {
     @AppStorage("nexo_route") private var storedRoute: String = Route.watchlist.rawValue
     @EnvironmentObject private var watchlist: WatchlistStore
-    @EnvironmentObject private var briefing: BriefingStore
+    @EnvironmentObject private var earnings: EarningsStore
+    @EnvironmentObject private var alerts: AlertsStore
     @EnvironmentObject private var avatar: AvatarStore
     @State private var showAddSheet = false
     @State private var showSettingsSheet = false
@@ -35,11 +36,7 @@ struct ContentView: View {
                 screen(for: route.wrappedValue)
             }
             .scrollBounceBehavior(.always)
-            .refreshable {
-                async let w: () = watchlist.refresh()
-                async let b: () = briefing.forceRefresh(symbols: watchlist.symbols)
-                _ = await (w, b)
-            }
+            .refreshable { await pullToRefresh(route.wrappedValue) }
 
             BottomNav(route: route)
                 .padding(.top, 12)
@@ -64,11 +61,23 @@ struct ContentView: View {
         }
     }
 
+    /// Pull-to-refresh reloads data for the visible tab only.
+    private func pullToRefresh(_ route: Route) async {
+        switch route {
+        case .watchlist, .trades:
+            await watchlist.refresh()
+        case .earnings:
+            await earnings.refresh(watchlist: watchlist.symbols, force: true)
+        case .alerts:
+            await alerts.sync()
+        }
+    }
+
     @ViewBuilder
     private func screen(for route: Route) -> some View {
         switch route {
         case .watchlist: WatchlistScreen(onAdd: { showAddSheet = true })
-        case .briefing:  BriefingScreen()
+        case .earnings:  EarningsScreen()
         case .trades:    TradesScreen()
         case .alerts:    AlertsScreen()
         }

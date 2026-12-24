@@ -8,7 +8,7 @@ Real-time options-trading terminal for iOS with live watchlists and alerts, AI m
 
 - **Live watchlists:** real-time quotes for indices, stocks, and options
 - **Alerts:** price/level alerts evaluated server-side every minute during US market hours, delivered via push notification
-- **AI market briefings:** Claude-powered analyses of tickers and market conditions
+- **AI market briefings:** Claude-powered analyses of tickers and market conditions (per-user daily limit)
 - **P&L share cards:** polished, shareable cards for closed trades
 - **Home-screen widgets** (`NexoWidgets`)
 
@@ -26,33 +26,46 @@ Real-time options-trading terminal for iOS with live watchlists and alerts, AI m
 
 ### iOS app
 
-1. Generate the Xcode project (it is not checked in):
+1. Put your Apple team ID into `Config/Local.xcconfig` (git-ignored), so it survives regenerating:
+
+   ```
+   DEVELOPMENT_TEAM = ABCDE12345
+   ```
+
+2. Generate the Xcode project (it is not checked in):
 
    ```bash
    xcodegen generate
    ```
 
-2. Create `Nexo/Sources/Secrets.swift` (git-ignored) with your own keys:
-
-   ```swift
-   import Foundation
-
-   enum Secrets {
-       static let finnhubAPIKey = "<your Finnhub API key>"
-       static let anthropicAPIKey = "<your Anthropic API key>"
-   }
-   ```
-
 3. Open `Nexo.xcodeproj` and run.
+
+No API keys live in the app. Users sign in with Apple; Claude and Finnhub calls go
+through the backend, which holds the keys. The backend URL is in
+`Nexo/Sources/Services/AppConfig.swift`. (An old `Nexo/Sources/Secrets.swift` is
+excluded from the build in `project.yml` and can be deleted.)
 
 ### Backend
 
-The alert evaluator and push-notification service live in [`backend/`](backend/README.md), a Cloudflare Worker with its own setup guide (D1 database, secrets via `wrangler secret put`, cron triggers).
+The API, alert evaluator and push service live in [`backend/`](backend/README.md),
+a Cloudflare Worker with its own setup guide (D1 database, secrets via
+`wrangler secret put`, cron triggers, multi-user migration).
+
+## Accounts and data
+
+| Data | Where it lives |
+| --- | --- |
+| Account (Sign in with Apple ID) | backend `users` table |
+| Alerts, push device tokens | backend, scoped per user |
+| Trades, imported IBKR statements, watchlist, avatar, name | locally on the device |
+
+Accounts can be deleted in-app (Settings → Konto löschen), which removes all server-side data.
 
 ## Repo layout
 
 ```
 Nexo/                          # iOS app source (screens, stores, services, theme)
+NexoTests/                     # unit tests (invented data only)
 NexoWidgets/                   # WidgetKit extension
 backend/                       # Cloudflare Worker: alert API + cron evaluator + APNs
 design_handoff_pnl_share_card/ # design exploration for the P&L share card

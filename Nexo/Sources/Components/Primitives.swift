@@ -231,6 +231,38 @@ struct LiveQuoteRow: View {
     }
 }
 
+// MARK: - Segmented control
+
+struct SegmentedControl<Value: Hashable>: View {
+    let options: [(value: Value, title: String)]
+    @Binding var selection: Value
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options, id: \.value) { option in
+                let active = option.value == selection
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) { selection = option.value }
+                } label: {
+                    Text(option.title.uppercased())
+                        .font(NexoFont.space(10, weight: .bold))
+                        .tracking(0.2 * 10)
+                        .foregroundStyle(active ? .white : NexoColor.onSurfaceVariant)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(active ? Color.white.opacity(0.14) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 2, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(NexoColor.surfaceCard)
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+    }
+}
+
 // MARK: - Button
 
 enum NexoButtonVariant { case primary, secondary, tertiary, destructive, dark }

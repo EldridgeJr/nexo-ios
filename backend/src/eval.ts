@@ -1,13 +1,13 @@
-import { Env, Alert } from './types';
+import { Env, Alert, Device } from './types';
 import { quotes, optionsChain, YahooContract } from './data/yahoo';
 import { earningsCalendar } from './data/finnhub';
-import { sendPush } from './apns';
+import { sendPush, DeadDeviceTokenError } from './apns';
 
 /// Cron entrypoint. Pulls active alerts, fetches the data each one needs,
 /// evaluates conditions, marks triggered + queues APNs pushes.
 export async function runEvaluation(env: Env): Promise<void> {
     const { results: alerts } = await env.DB.prepare(
-        `SELECT * FROM alerts WHERE status = 'active'`
+        `SELECT * FROM alerts WHERE status = 'active' AND type IN ('price', 'uoa', 'earnings')`
     ).all<Alert>();
     if (!alerts || alerts.length === 0) return;
 
@@ -65,10 +65,8 @@ export async function runEvaluation(env: Env): Promise<void> {
 
     if (triggered.length === 0) return;
 
-    // Mark triggered + send pushes.
-    const { results: deviceRows } = await env.DB.prepare('SELECT token FROM devices').all<{ token: string }>();
-    const tokens = (deviceRows ?? []).map((d) => d.token);
-
+    // Mark triggered + push to the alert owner's devices only.
+    const devicesByUser = new Map<string, Device[]>();
     for (const t of triggered) {
         await env.DB.prepare(`
             UPDATE alerts
@@ -76,18 +74,34 @@ export async function runEvaluation(env: Env): Promise<void> {
             WHERE id = ?
         `).bind(now, t.value, t.alert.id).run();
 
-        for (const token of tokens) {
+        if (!t.alert.user_id) continue; // legacy row nobody has claimed yet
+        let devices = devicesByUser.get(t.alert.user_id);
+        if (!devices) {
+            devices = await devicesForUser(env, t.alert.user_id);
+            devicesByUser.set(t.alert.user_id, devices);
+        }
+        for (const device of devices) {
             try {
-                await sendPush(env, token, t.title, t.body, {
+                await sendPush(env, device, t.title, t.body, {
                     alertId: t.alert.id,
                     symbol: t.alert.symbol,
                     type: t.alert.type,
                 });
             } catch (err) {
+                if (err instanceof DeadDeviceTokenError) {
+                    await env.DB.prepare('DELETE FROM devices WHERE token = ?').bind(device.token).run();
+                }
                 console.error(`apns push failed for alert ${t.alert.id}`, err);
             }
         }
     }
+}
+
+export async function devicesForUser(env: Env, userId: string): Promise<Device[]> {
+    const { results } = await env.DB.prepare('SELECT token, environment FROM devices WHERE user_id = ?')
+        .bind(userId)
+        .all<Device>();
+    return results ?? [];
 }
 
 interface EvalResult { value: number; title: string; body: string }
@@ -105,10 +119,7 @@ async function evaluateAlert(
             return await evalUOA(alert);
         case 'earnings':
             return evalEarnings(alert, earningsBySymbol);
-        case 'score':
-            // Chancen score lives in iOS (computed there); v1 backend does not re-compute it.
-            // The iOS app POSTs a manual trigger when score crosses threshold; here we only
-            // evaluate if a fresh quote already pushed score implicitly.
+        default:
             return null;
     }
 }

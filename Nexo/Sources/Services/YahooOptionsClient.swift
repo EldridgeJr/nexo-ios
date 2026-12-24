@@ -18,8 +18,7 @@ enum YahooOptionsError: LocalizedError {
     }
 }
 
-/// Fetches free options-chain data from Yahoo Finance and derives an OptionsSignal
-/// (ATM IV + unusual-activity strikes) for the briefing card. No API key.
+/// Fetches extended-hours quotes from Yahoo Finance for the watchlist. No API key.
 ///
 /// Yahoo now requires a crumb + cookie handshake — first request to `fc.yahoo.com`
 /// sets cookies, then `/v1/test/getcrumb` returns a token used as a query param.
@@ -30,11 +29,6 @@ actor YahooOptionsClient {
     private let decoder = JSONDecoder()
     private var crumb: String?
     private var lastCrumbFetch: Date?
-
-    // Tuning — what counts as "unusual" options activity.
-    private let minVolume = 500
-    private let minRatio = 3.0
-    private let maxUnusualPerSymbol = 2
 
     private init() {
         let config = URLSessionConfiguration.default
@@ -97,53 +91,6 @@ actor YahooOptionsClient {
         }
     }
 
-    func signal(symbol: String) async throws -> OptionsSignal {
-        let crumb = try await ensureCrumb()
-        var comps = URLComponents(string: "https://query1.finance.yahoo.com/v7/finance/options/\(symbol)")!
-        comps.queryItems = [URLQueryItem(name: "crumb", value: crumb)]
-        guard let url = comps.url else { throw YahooOptionsError.noData }
-
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(from: url)
-        } catch {
-            throw YahooOptionsError.transport(error)
-        }
-
-        // On 401, crumb expired — refresh and retry once.
-        if let http = response as? HTTPURLResponse, http.statusCode == 401 {
-            self.crumb = nil
-            return try await signal(symbol: symbol)
-        }
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw YahooOptionsError.badResponse(status: http.statusCode)
-        }
-
-        let decoded: YahooResponse
-        do {
-            decoded = try decoder.decode(YahooResponse.self, from: data)
-        } catch {
-            throw YahooOptionsError.noData
-        }
-
-        guard let result = decoded.optionChain.result?.first,
-              let optionsBlock = result.options?.first else {
-            throw YahooOptionsError.noData
-        }
-
-        let spot = result.quote?.regularMarketPrice
-        let atmIV = Self.atmIV(block: optionsBlock, spot: spot)
-        let unusual = Self.unusualStrikes(
-            block: optionsBlock,
-            minVolume: minVolume,
-            minRatio: minRatio,
-            max: maxUnusualPerSymbol
-        )
-
-        return OptionsSignal(atmIV: atmIV, unusualStrikes: unusual)
-    }
-
     // MARK: - Crumb handshake
 
     private func ensureCrumb() async throws -> String {
@@ -167,37 +114,6 @@ actor YahooOptionsClient {
         self.crumb = token
         self.lastCrumbFetch = Date()
         return token
-    }
-
-    // MARK: - Signal extraction
-
-    private static func atmIV(block: YahooResponse.OptionsBlock, spot: Double?) -> Double? {
-        guard let spot, spot > 0 else { return nil }
-        let atmCall = block.calls.min { abs($0.strike - spot) < abs($1.strike - spot) }
-        return atmCall?.impliedVolatility
-    }
-
-    private static func unusualStrikes(
-        block: YahooResponse.OptionsBlock,
-        minVolume: Int,
-        minRatio: Double,
-        max: Int
-    ) -> [UnusualStrike] {
-        let all = block.calls.map { ($0, true) } + block.puts.map { ($0, false) }
-        let candidates: [UnusualStrike] = all.compactMap { (contract, isCall) in
-            guard let volume = contract.volume, volume >= minVolume,
-                  let oi = contract.openInterest, oi > 0 else { return nil }
-            let ratio = Double(volume) / Double(oi)
-            guard ratio >= minRatio else { return nil }
-            return UnusualStrike(
-                strike: contract.strike,
-                expiration: Date(timeIntervalSince1970: TimeInterval(contract.expiration)),
-                isCall: isCall,
-                volume: volume,
-                openInterest: oi
-            )
-        }
-        return Array(candidates.sorted { $0.ratio > $1.ratio }.prefix(max))
     }
 
     // MARK: - Yahoo response shapes

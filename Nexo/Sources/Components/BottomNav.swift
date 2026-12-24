@@ -12,7 +12,7 @@ struct BottomNav: View {
 
     private let items: [Item] = [
         .init(id: .watchlist, icon: "chart.bar.xaxis",           label: "Watchlist", badge: false),
-        .init(id: .briefing,  icon: "newspaper",                 label: "Briefing",  badge: false),
+        .init(id: .earnings,  icon: "calendar",                  label: "Earnings",  badge: false),
         .init(id: .trades,    icon: "rectangle.stack",           label: "Trades",    badge: false),
         .init(id: .alerts,    icon: "bell",                      label: "Alarm",     badge: true),
     ]

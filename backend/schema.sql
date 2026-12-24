@@ -1,15 +1,26 @@
--- Nexo D1 schema. Single user, multiple devices possible.
+-- Nexo D1 schema (fresh install). Multi-user: every alert and device belongs to a user.
+-- Existing single-user databases: apply migrations/0001_multi_user.sql instead.
+
+CREATE TABLE IF NOT EXISTS users (
+    id          TEXT    PRIMARY KEY,            -- random UUID, our own ID
+    apple_sub   TEXT    UNIQUE NOT NULL,        -- stable Sign in with Apple user identifier
+    created_at  INTEGER NOT NULL,
+    last_seen   INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS devices (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     token       TEXT    UNIQUE NOT NULL,
+    user_id     TEXT,
+    environment TEXT    NOT NULL DEFAULT 'sandbox' CHECK(environment IN ('sandbox', 'production')),
     created_at  INTEGER NOT NULL,
     last_seen   INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS alerts (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    type            TEXT    NOT NULL CHECK(type IN ('price', 'uoa', 'earnings', 'score')),
+    user_id         TEXT,
+    type            TEXT    NOT NULL CHECK(type IN ('price', 'uoa', 'earnings')),
     symbol          TEXT    NOT NULL,
     direction       TEXT    CHECK(direction IN ('above', 'below') OR direction IS NULL),
     threshold       REAL,
@@ -24,3 +35,5 @@ CREATE TABLE IF NOT EXISTS alerts (
 
 CREATE INDEX IF NOT EXISTS idx_alerts_status_symbol ON alerts(status, symbol);
 CREATE INDEX IF NOT EXISTS idx_alerts_status        ON alerts(status);
+CREATE INDEX IF NOT EXISTS idx_alerts_user          ON alerts(user_id);
+CREATE INDEX IF NOT EXISTS idx_devices_user         ON devices(user_id);

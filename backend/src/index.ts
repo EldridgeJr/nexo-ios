@@ -1,6 +1,17 @@
-import { Env, CreateAlertBody, UpdateAlertBody, DeviceRegisterBody, Alert } from './types';
+import {
+    Env,
+    CreateAlertBody,
+    UpdateAlertBody,
+    DeviceRegisterBody,
+    AppleAuthBody,
+    Alert,
+    Device,
+    ALERT_TYPES,
+} from './types';
 import { runEvaluation } from './eval';
-import { sendPush } from './apns';
+import { sendPush, DeadDeviceTokenError } from './apns';
+import { verifyAppleIdentityToken, issueSessionToken, verifySessionToken, safeEqual } from './auth';
+import { proxyFinnhub } from './finnhubProxy';
 
 const json = (data: unknown, status = 200): Response =>
     new Response(JSON.stringify(data), {
@@ -11,47 +22,117 @@ const json = (data: unknown, status = 200): Response =>
 const error = (message: string, status = 400): Response =>
     json({ error: message }, status);
 
-function authorized(request: Request, env: Env): boolean {
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+function bearer(request: Request): string | null {
     const header = request.headers.get('authorization') ?? '';
-    const match = header.match(/^Bearer\s+(.+)$/i);
-    return match?.[1] === env.SHARED_SECRET;
+    return header.match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
 }
 
-// MARK: - Routes
+function isAdmin(request: Request, env: Env): boolean {
+    const token = bearer(request);
+    return !!token && !!env.ADMIN_SECRET && safeEqual(token, env.ADMIN_SECRET);
+}
 
-async function listAlerts(env: Env): Promise<Response> {
+// MARK: - Auth
+
+async function signInWithApple(request: Request, env: Env): Promise<Response> {
+    const body = await request.json<AppleAuthBody>();
+    if (!body.identityToken) return error('identityToken is required');
+
+    let identity;
+    try {
+        identity = await verifyAppleIdentityToken(body.identityToken, env);
+    } catch (err) {
+        console.warn('apple token rejected', (err as Error).message);
+        return error('invalid identity token', 401);
+    }
+
+    const now = nowSeconds();
+    const existing = await env.DB.prepare('SELECT id FROM users WHERE apple_sub = ?')
+        .bind(identity.sub)
+        .first<{ id: string }>();
+
+    let userId: string;
+    let isNew = false;
+    if (existing) {
+        userId = existing.id;
+        await env.DB.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(now, userId).run();
+    } else {
+        userId = crypto.randomUUID();
+        isNew = true;
+        const { count } = (await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first<{ count: number }>()) ?? {
+            count: 0,
+        };
+        await env.DB.prepare('INSERT INTO users (id, apple_sub, created_at, last_seen) VALUES (?, ?, ?, ?)')
+            .bind(userId, identity.sub, now, now)
+            .run();
+        if (count === 0) await claimLegacyData(env, userId);
+    }
+
+    return json({ token: await issueSessionToken(userId, env), userId, isNew });
+}
+
+/// The very first account after the multi-user migration inherits the alerts and devices
+/// from the single-user era (user_id IS NULL). Sign in yourself right after deploying.
+async function claimLegacyData(env: Env, userId: string): Promise<void> {
+    await env.DB.batch([
+        env.DB.prepare('UPDATE alerts SET user_id = ? WHERE user_id IS NULL').bind(userId),
+        env.DB.prepare('UPDATE devices SET user_id = ? WHERE user_id IS NULL').bind(userId),
+    ]);
+}
+
+function me(userId: string): Response {
+    return json({ userId });
+}
+
+/// App Store guideline 5.1.1(v): accounts created in-app must be deletable in-app.
+async function deleteAccount(env: Env, userId: string): Promise<Response> {
+    await env.DB.batch([
+        env.DB.prepare('DELETE FROM alerts WHERE user_id = ?').bind(userId),
+        env.DB.prepare('DELETE FROM devices WHERE user_id = ?').bind(userId),
+        env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId),
+    ]);
+    return new Response(null, { status: 204 });
+}
+
+// MARK: - Alerts (all scoped to the signed-in user)
+
+async function listAlerts(env: Env, userId: string): Promise<Response> {
     const { results } = await env.DB.prepare(
-        'SELECT * FROM alerts ORDER BY status DESC, created_at DESC'
-    ).all<Alert>();
+        `SELECT * FROM alerts WHERE user_id = ? AND type IN ('price', 'uoa', 'earnings')
+         ORDER BY status DESC, created_at DESC`
+    )
+        .bind(userId)
+        .all<Alert>();
     return json(results ?? []);
 }
 
-async function createAlert(request: Request, env: Env): Promise<Response> {
+async function createAlert(request: Request, env: Env, userId: string): Promise<Response> {
     const body = await request.json<CreateAlertBody>();
     if (!body.type || !body.symbol) return error('type and symbol are required');
+    if (!ALERT_TYPES.includes(body.type)) return error(`type must be one of ${ALERT_TYPES.join(', ')}`);
 
-    const now = Math.floor(Date.now() / 1000);
-    const stmt = env.DB.prepare(`
-        INSERT INTO alerts (type, symbol, direction, threshold, days_before, status, created_at, note)
-        VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
+    const result = await env.DB.prepare(`
+        INSERT INTO alerts (user_id, type, symbol, direction, threshold, days_before, status, created_at, note)
+        VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)
     `).bind(
+        userId,
         body.type,
         body.symbol.toUpperCase(),
         body.direction ?? null,
         body.threshold ?? null,
         body.days_before ?? null,
-        now,
+        nowSeconds(),
         body.note ?? null
-    );
-    const result = await stmt.run();
-    const id = result.meta.last_row_id;
-    const alert = await env.DB.prepare('SELECT * FROM alerts WHERE id = ?')
-        .bind(id)
+    ).run();
+    const alert = await env.DB.prepare('SELECT * FROM alerts WHERE id = ? AND user_id = ?')
+        .bind(result.meta.last_row_id, userId)
         .first<Alert>();
     return json(alert, 201);
 }
 
-async function updateAlert(id: number, request: Request, env: Env): Promise<Response> {
+async function updateAlert(id: number, request: Request, env: Env, userId: string): Promise<Response> {
     const body = await request.json<UpdateAlertBody>();
     const fields: string[] = [];
     const values: unknown[] = [];
@@ -69,99 +150,127 @@ async function updateAlert(id: number, request: Request, env: Env): Promise<Resp
 
     if (fields.length === 0) return error('no fields to update');
 
-    values.push(id);
-    await env.DB.prepare(`UPDATE alerts SET ${fields.join(', ')} WHERE id = ?`)
+    values.push(id, userId);
+    await env.DB.prepare(`UPDATE alerts SET ${fields.join(', ')} WHERE id = ? AND user_id = ?`)
         .bind(...values)
         .run();
-    const alert = await env.DB.prepare('SELECT * FROM alerts WHERE id = ?')
-        .bind(id)
+    const alert = await env.DB.prepare('SELECT * FROM alerts WHERE id = ? AND user_id = ?')
+        .bind(id, userId)
         .first<Alert>();
     if (!alert) return error('not found', 404);
     return json(alert);
 }
 
-async function deleteAlert(id: number, env: Env): Promise<Response> {
-    await env.DB.prepare('DELETE FROM alerts WHERE id = ?').bind(id).run();
+async function deleteAlert(id: number, env: Env, userId: string): Promise<Response> {
+    await env.DB.prepare('DELETE FROM alerts WHERE id = ? AND user_id = ?').bind(id, userId).run();
     return new Response(null, { status: 204 });
 }
 
-async function testPush(env: Env): Promise<Response> {
-    const { results } = await env.DB.prepare('SELECT token FROM devices').all<{ token: string }>();
-    const tokens = (results ?? []).map((d) => d.token);
-    if (tokens.length === 0) return error('no devices registered', 404);
+// MARK: - Devices
+
+async function registerDevice(request: Request, env: Env, userId: string): Promise<Response> {
+    const body = await request.json<DeviceRegisterBody>();
+    if (!body.token) return error('token is required');
+    const environment = body.environment === 'production' ? 'production' : 'sandbox';
+    const now = nowSeconds();
+    // A token moves to whoever is signed in on that phone now (account switch on one device).
+    await env.DB.prepare(`
+        INSERT INTO devices (token, user_id, environment, created_at, last_seen) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(token) DO UPDATE SET
+            user_id = excluded.user_id,
+            environment = excluded.environment,
+            last_seen = excluded.last_seen
+    `).bind(body.token, userId, environment, now, now).run();
+    return json({ ok: true });
+}
+
+async function unregisterDevice(request: Request, env: Env, userId: string): Promise<Response> {
+    const body = await request.json<{ token?: string }>();
+    if (!body.token) return error('token is required');
+    await env.DB.prepare('DELETE FROM devices WHERE token = ? AND user_id = ?').bind(body.token, userId).run();
+    return json({ ok: true });
+}
+
+// MARK: - Admin
+
+async function testPush(request: Request, env: Env): Promise<Response> {
+    const body = await request.json<{ userId?: string }>().catch(() => ({}) as { userId?: string });
+    const stmt = body.userId
+        ? env.DB.prepare('SELECT token, environment FROM devices WHERE user_id = ?').bind(body.userId)
+        : env.DB.prepare('SELECT token, environment FROM devices');
+    const devices = (await stmt.all<Device>()).results ?? [];
+    if (devices.length === 0) return error('no devices registered', 404);
     let sent = 0;
-    let failures: string[] = [];
-    for (const token of tokens) {
+    const failures: string[] = [];
+    for (const device of devices) {
         try {
-            await sendPush(
-                env,
-                token,
-                'Nexo Test',
-                'Push notifications sind eingerichtet.',
-                { alertId: 0, symbol: 'TEST', type: 'price' }
-            );
+            await sendPush(env, device, 'Nexo Test', 'Push notifications sind eingerichtet.', {
+                alertId: 0,
+                symbol: 'TEST',
+                type: 'price',
+            });
             sent++;
         } catch (err) {
+            if (err instanceof DeadDeviceTokenError) {
+                await env.DB.prepare('DELETE FROM devices WHERE token = ?').bind(device.token).run();
+            }
             failures.push((err as Error).message);
         }
     }
     return json({ sent, failures });
 }
 
-async function registerDevice(request: Request, env: Env): Promise<Response> {
-    const body = await request.json<DeviceRegisterBody>();
-    if (!body.token) return error('token is required');
-    const now = Math.floor(Date.now() / 1000);
-    await env.DB.prepare(`
-        INSERT INTO devices (token, created_at, last_seen) VALUES (?, ?, ?)
-        ON CONFLICT(token) DO UPDATE SET last_seen = excluded.last_seen
-    `).bind(body.token, now, now).run();
-    return json({ ok: true });
-}
-
 // MARK: - Worker entry
 
 export default {
-    async fetch(request: Request, env: Env): Promise<Response> {
-        if (!authorized(request, env)) {
-            return error('unauthorized', 401);
-        }
-
+    async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
         const url = new URL(request.url);
         const path = url.pathname;
         const method = request.method.toUpperCase();
 
         try {
+            // Public routes
             if (path === '/' && method === 'GET') {
                 return json({ service: 'nexo-backend', status: 'ok' });
             }
-            if (path === '/devices/register' && method === 'POST') {
-                return await registerDevice(request, env);
+            if (path === '/auth/apple' && method === 'POST') {
+                return await signInWithApple(request, env);
             }
-            if (path === '/alerts' && method === 'GET') {
-                return await listAlerts(env);
+
+            // Admin routes (ADMIN_SECRET, never shipped in the app)
+            if (path.startsWith('/admin/')) {
+                if (!isAdmin(request, env)) return error('unauthorized', 401);
+                if (path === '/admin/test-push' && method === 'POST') return await testPush(request, env);
+                if (path === '/admin/run-eval' && method === 'POST') {
+                    await runEvaluation(env);
+                    return json({ ok: true });
+                }
+                return error('not found', 404);
             }
-            if (path === '/alerts' && method === 'POST') {
-                return await createAlert(request, env);
-            }
+
+            // Everything else needs a signed-in user.
+            const token = bearer(request);
+            const userId = token ? await verifySessionToken(token, env) : null;
+            if (!userId) return error('unauthorized', 401);
+
+            if (path === '/me' && method === 'GET') return me(userId);
+            if (path === '/account' && method === 'DELETE') return await deleteAccount(env, userId);
+            if (path === '/devices/register' && method === 'POST') return await registerDevice(request, env, userId);
+            if (path === '/devices/unregister' && method === 'POST') return await unregisterDevice(request, env, userId);
+            if (path === '/alerts' && method === 'GET') return await listAlerts(env, userId);
+            if (path === '/alerts' && method === 'POST') return await createAlert(request, env, userId);
             const alertIdMatch = path.match(/^\/alerts\/(\d+)$/);
             if (alertIdMatch) {
                 const id = parseInt(alertIdMatch[1], 10);
-                if (method === 'PATCH') return await updateAlert(id, request, env);
-                if (method === 'DELETE') return await deleteAlert(id, env);
+                if (method === 'PATCH') return await updateAlert(id, request, env, userId);
+                if (method === 'DELETE') return await deleteAlert(id, env, userId);
             }
-            // Manual triggers — used for testing outside cron windows.
-            if (path === '/admin/test-push' && method === 'POST') {
-                return await testPush(env);
-            }
-            if (path === '/admin/run-eval' && method === 'POST') {
-                await runEvaluation(env);
-                return json({ ok: true });
-            }
+            if (path.startsWith('/finnhub/') && method === 'GET') return await proxyFinnhub(url, env, ctx);
+
             return error('not found', 404);
         } catch (err) {
             console.error('handler error', err);
-            return error((err as Error).message ?? 'internal error', 500);
+            return error('internal error', 500);
         }
     },
 

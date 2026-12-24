@@ -13,9 +13,13 @@ binding = "DB"
 database_name = "nexo"
 database_id = "d3ef45df-cd7c-4d7e-ac7f-c6228d71e69d"
 
+[vars]
+APPLE_BUNDLE_ID = "com.eldridge.nexo"   # Sign in with Apple audience
+
 # Secrets (set via `wrangler secret put`):
-# - SHARED_SECRET — bearer token shared with iOS
-# - FINNHUB_API_KEY — same key as iOS Secrets.swift
+# - SESSION_SECRET — signs user session tokens (random, never leaves the Worker)
+# - ADMIN_SECRET — guards /admin/* only (random, never shipped in the app)
+# - FINNHUB_API_KEY — Finnhub key (moved out of the app)
 # - APNS_KEY_ID — set when Apple Developer is approved
 # - APNS_TEAM_ID — set when Apple Developer is approved
 # - APNS_BUNDLE_ID — com.eldridge.nexo

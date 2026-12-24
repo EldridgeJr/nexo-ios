@@ -444,14 +444,17 @@ struct LogoView: View {
 // MARK: - Formatter
 
 enum Formatter {
-    static func usd(_ value: Double) -> String {
+    static func usd(_ value: Double) -> String { "$\(decimal(value))" }
+
+    static func eur(_ value: Double) -> String { "\(decimal(value)) €" }
+
+    private static func decimal(_ value: Double) -> String {
         let f = NumberFormatter()
         f.locale = Locale(identifier: "de_DE")
         f.numberStyle = .decimal
         f.minimumFractionDigits = 2
         f.maximumFractionDigits = 2
-        let number = f.string(from: NSNumber(value: value)) ?? "\(value)"
-        return "$\(number)"
+        return f.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 
     static func percent(_ value: Double) -> String {

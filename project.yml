@@ -4,10 +4,13 @@ options:
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
+# Signing team comes from the git-ignored Config/Local.xcconfig, so it survives `xcodegen generate`.
+configFiles:
+  Debug: Config/Nexo.xcconfig
+  Release: Config/Nexo.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    DEVELOPMENT_TEAM: ""
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
 
@@ -15,8 +18,14 @@ targets:
   Nexo:
     type: application
     platform: iOS
+    scheme:
+      testTargets:
+        - NexoTests
     sources:
       - path: Nexo/Sources
+        excludes:
+          # Old git-ignored key file. Keys now live in the backend; never compile them into the app.
+          - Secrets.swift
       - path: Nexo/Resources
     info:
       path: Nexo/Info.plist
@@ -41,6 +50,8 @@ targets:
       path: Nexo/Nexo.entitlements
       properties:
         aps-environment: development
+        com.apple.developer.applesignin:
+          - Default
     dependencies:
       - target: NexoWidgets
     settings:
@@ -71,3 +82,15 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
+
+  NexoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: NexoTests
+    dependencies:
+      - target: Nexo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eldridge.nexo.tests
+        GENERATE_INFOPLIST_FILE: YES

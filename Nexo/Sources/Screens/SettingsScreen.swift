@@ -5,14 +5,17 @@ import PhotosUI
 struct SettingsScreen: View {
     @EnvironmentObject private var watchlist: WatchlistStore
     @EnvironmentObject private var avatar: AvatarStore
+    @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
 
-    @AppStorage("nexo_user_name") private var userName: String = "Eldridge"
+    @AppStorage("nexo_user_name") private var userName: String = ""
     @AppStorage("nexo_default_sort") private var defaultSortRaw: String = WatchlistSortMode.tickerAZ.rawValue
 
     @State private var notificationsEnabled = false
     @State private var photosItem: PhotosPickerItem?
     @State private var pendingImage: UIImage?
+    @State private var showDeleteConfirm = false
+    @State private var accountError: String?
 
     var body: some View {
         NavigationStack {
@@ -21,6 +24,7 @@ struct SettingsScreen: View {
                     profileSection
                     watchlistSection
                     notificationsSection
+                    accountSection
                     aboutSection
                 }
                 .padding(20)
@@ -36,6 +40,25 @@ struct SettingsScreen: View {
         }
         .preferredColorScheme(.dark)
         .task { await refreshNotificationStatus() }
+        .confirmationDialog(
+            "Konto löschen?",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Konto endgültig löschen", role: .destructive) {
+                Task {
+                    do {
+                        try await auth.deleteAccount()
+                        dismiss()
+                    } catch {
+                        accountError = "Löschen fehlgeschlagen: \(error.localizedDescription)"
+                    }
+                }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Dein Konto und alle Alarme werden vom Server gelöscht. Das kann nicht rückgängig gemacht werden. Trades und Watchlist bleiben lokal auf diesem iPhone.")
+        }
         .sheet(item: Binding(
             get: { pendingImage.map { ImageWrapper(image: $0) } },
             set: { if $0 == nil { pendingImage = nil } }
@@ -105,7 +128,7 @@ struct SettingsScreen: View {
                     .background(NexoColor.surfaceLow)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
             }
-            Text("Wird im Briefing-Gruß verwendet (\"Guten Tag, \(userName.isEmpty ? "Eldridge" : userName)\").")
+            Text("Wird auf deiner PnL-Karte angezeigt.")
                 .font(NexoFont.manrope(11))
                 .foregroundStyle(NexoColor.onSurfaceMuted)
         }
@@ -119,7 +142,7 @@ struct SettingsScreen: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                Text(String(userName.first ?? "E").uppercased())
+                Text(String(userName.first ?? "N").uppercased())
                     .font(NexoFont.space(20, weight: .black))
                     .foregroundStyle(NexoColor.onSurfaceMuted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -240,6 +263,52 @@ struct SettingsScreen: View {
         }
     }
 
+    // MARK: - Account
+
+    private var accountSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            NexoLabel(text: "Konto", color: NexoColor.primaryFixed)
+
+            accountButton(title: "Abmelden", icon: "rectangle.portrait.and.arrow.right", color: NexoColor.primaryFixed) {
+                Task {
+                    await auth.signOut()
+                    dismiss()
+                }
+            }
+
+            accountButton(title: "Konto löschen", icon: "trash", color: NexoColor.negative) {
+                showDeleteConfirm = true
+            }
+            .disabled(auth.isWorking)
+
+            if let accountError {
+                Text(accountError)
+                    .font(NexoFont.manrope(11))
+                    .foregroundStyle(NexoColor.negative)
+            }
+        }
+    }
+
+    private func accountButton(title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .bold))
+                Text(title.uppercased())
+                    .font(NexoFont.space(11, weight: .bold))
+                    .tracking(0.18 * 11)
+            }
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .stroke(color.opacity(0.4), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - About
 
     private var aboutSection: some View {
@@ -249,8 +318,6 @@ struct SettingsScreen: View {
                 aboutRow(label: "Version", value: appVersion)
                 Divider().background(NexoColor.outlineVariant.opacity(0.3))
                 aboutRow(label: "Build", value: appBuild)
-                Divider().background(NexoColor.outlineVariant.opacity(0.3))
-                aboutRow(label: "Backend", value: backendDisplay)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 4)
@@ -280,11 +347,5 @@ struct SettingsScreen: View {
 
     private var appBuild: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-    }
-
-    private var backendDisplay: String {
-        Secrets.nexoBackendURL
-            .replacingOccurrences(of: "https://", with: "")
-            .replacingOccurrences(of: "http://", with: "")
     }
 }

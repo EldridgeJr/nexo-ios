@@ -5,11 +5,13 @@ import UIKit
 struct NexoApp: App {
     @UIApplicationDelegateAdaptor(NexoAppDelegate.self) private var appDelegate
     @StateObject private var watchlist = WatchlistStore()
-    @StateObject private var briefing = BriefingStore()
+    @StateObject private var earnings = EarningsStore()
     @StateObject private var trades = TradesStore()
+    @StateObject private var realizedPnL = RealizedPnLStore()
     @StateObject private var alerts = AlertsStore()
     @StateObject private var avatar = AvatarStore()
     @StateObject private var companyProfiles = CompanyProfileStore()
+    @StateObject private var auth = AuthStore()
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSplash = true
 
@@ -20,13 +22,22 @@ struct NexoApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                ContentView()
-                    .environmentObject(watchlist)
-                    .environmentObject(briefing)
-                    .environmentObject(trades)
-                    .environmentObject(alerts)
-                    .environmentObject(avatar)
-                    .environmentObject(companyProfiles)
+                if auth.isSignedIn {
+                    ContentView()
+                        .environmentObject(watchlist)
+                        .environmentObject(earnings)
+                        .environmentObject(trades)
+                        .environmentObject(realizedPnL)
+                        .environmentObject(alerts)
+                        .environmentObject(avatar)
+                        .environmentObject(companyProfiles)
+                        .environmentObject(auth)
+                        .task { watchlist.start() }
+                } else {
+                    SignInScreen()
+                        .environmentObject(auth)
+                        .transition(.opacity)
+                }
 
                 if showSplash {
                     SplashScreen(onFinished: {
@@ -39,13 +50,18 @@ struct NexoApp: App {
                 }
             }
             .preferredColorScheme(.dark)
-            .task { watchlist.start() }
+            .animation(.easeInOut(duration: 0.3), value: auth.isSignedIn)
+            .task { await auth.verifyAppleCredential() }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
-                case .active:     watchlist.start()
+                case .active:     if auth.isSignedIn { watchlist.start() }
                 case .background: watchlist.stop()
                 default: break
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .nexoDidSignOut)) { _ in
+                watchlist.stop()
+                alerts.reset()
             }
         }
     }
