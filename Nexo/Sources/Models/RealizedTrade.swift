@@ -61,6 +61,21 @@ struct RealizedTrade: Identifiable, Codable, Equatable {
     }
 }
 
+extension [RealizedTrade] {
+    /// Result relative to the premium paid, fees included. Nil when a cost is unknown.
+    var percentOfPremium: Double? {
+        let costs = compactMap(\.costUSD)
+        let cost = costs.reduce(0, +)
+        guard costs.count == count, cost > 0 else { return nil }
+        return reduce(0) { $0 + $1.amountUSD } / cost * 100
+    }
+
+    /// Share of closings with a gain in USD, 0...1.
+    var winRate: Double {
+        isEmpty ? 0 : Double(filter { $0.amountUSD > 0 }.count) / Double(count)
+    }
+}
+
 /// One opening option transaction from an IBKR statement, kept to show how a trade was entered.
 struct OptionOpening: Codable, Equatable {
     let symbol: String
@@ -97,6 +112,8 @@ struct YearMonth: Hashable, Comparable, Identifiable {
         month == 12 ? YearMonth(year: year + 1, month: 1) : YearMonth(year: year, month: month + 1)
     }
 
+    var firstDay: String { "\(id)-01" }
+
     static func < (a: YearMonth, b: YearMonth) -> Bool {
         (a.year, a.month) < (b.year, b.month)
     }
@@ -115,6 +132,11 @@ enum PnLRange: Hashable {
     /// First to last month with trades.
     case active
     case year(Int)
+
+    func contains(day: String) -> Bool {
+        guard case .year(let year) = self else { return true }
+        return YearMonth(day: day)?.year == year
+    }
 }
 
 /// Monthly totals for one range and currency. Amounts stay unrounded; only the

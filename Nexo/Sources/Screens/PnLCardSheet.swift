@@ -16,6 +16,7 @@ struct PnLCardContent: View {
     /// Local, mutable copy so edits reflect immediately without re-presenting.
     @State private var trade: Trade
     @State private var showEdit = false
+    @AppStorage(PnLCardData.hidesAmountsKey) private var hidesAmounts = false
 
     init(trade: Trade) {
         _trade = State(initialValue: trade)
@@ -23,7 +24,7 @@ struct PnLCardContent: View {
 
     var body: some View {
         PnLCardEditor(
-            data: PnLCardData(trade: trade),
+            data: PnLCardData(trade: trade, hidesAmounts: hidesAmounts),
             background: CardBackground(
                 image: store.backgroundImage(for: trade),
                 inColor: trade.backgroundInColor ?? false,
@@ -67,6 +68,7 @@ struct PnLCardEditor: View {
     let onEdit: (() -> Void)?
 
     @AppStorage("nexo_user_name") private var storedName: String = ""
+    @AppStorage(PnLCardData.hidesAmountsKey) private var hidesAmounts = false
 
     private var nickname: String {
         let trimmed = storedName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -96,9 +98,8 @@ struct PnLCardEditor: View {
         self.onEdit = onEdit
     }
 
-    /// Height reserved for the control rows below the card (incl. spacing). When a
-    /// custom photo is set an extra row of style toggles (color · grain) appears.
-    private var controlsHeight: CGFloat { backgroundImage == nil ? 132 : 188 }
+    /// Height reserved for the control rows below the card (incl. spacing).
+    private let controlsHeight: CGFloat = 188
 
     /// Fit the tall 9:16 card within the available area (both width and height).
     private func scale(in size: CGSize) -> CGFloat {
@@ -173,9 +174,19 @@ struct PnLCardEditor: View {
                 }
             }
 
-            // Style toggles — only meaningful while a custom photo is set.
-            if backgroundImage != nil {
-                HStack(spacing: 12) {
+            // Toggles; color and grain are only meaningful while a custom photo is set.
+            HStack(spacing: 12) {
+                Button { hidesAmounts.toggle() } label: {
+                    actionLabel(
+                        title: "Ohne Betrag",
+                        icon: hidesAmounts ? "eye.slash.fill" : "eye.slash",
+                        filled: hidesAmounts
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(hidesAmounts ? .isSelected : [])
+
+                if backgroundImage != nil {
                     Button { toggleColor() } label: {
                         actionLabel(
                             title: "Farbe",

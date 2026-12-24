@@ -73,10 +73,10 @@ struct MonthDetail: Equatable {
         }
         self.currency = currency
         self.amount = closings.reduce(0) { $0 + $1.amount(in: currency) }
-        self.percent = Self.percent(closings)
+        self.percent = closings.percentOfPremium
         self.closingCount = closings.count
         self.quantity = closings.reduce(0) { $0 + $1.quantity }
-        self.winRate = Double(closings.filter { $0.amountUSD > 0 }.count) / Double(closings.count)
+        self.winRate = closings.winRate
         self.firstDay = firstDay
         self.lastDay = lastDay
         self.hasDetails = closings.allSatisfy { $0.price != nil }
@@ -94,41 +94,18 @@ struct MonthDetail: Equatable {
             }
     }
 
-    private static func percent(_ closings: [RealizedTrade]) -> Double? {
-        let costs = closings.compactMap(\.costUSD)
-        let cost = costs.reduce(0, +)
-        guard costs.count == closings.count, cost > 0 else { return nil }
-        return closings.reduce(0) { $0 + $1.amountUSD } / cost * 100
-    }
-
     /// Matches closings to openings first in, first out, across all months, and keeps
     /// what belongs to the closings of `month`.
     private static func contract(
         _ symbol: String, month: YearMonth, trades: [RealizedTrade], openings: [OptionOpening], currency: PnLCurrency
     ) -> Contract {
-        let openings = openings.sorted { ($0.day, $0.time) < ($1.day, $1.time) }
-        let trades = trades.sorted { ($0.closeDay, $0.closeTime ?? "") < ($1.closeDay, $1.closeTime ?? "") }
-        var remaining = openings.map(\.quantity)
-        var used = openings.map { _ in 0.0 }
-        var next = 0
-        var closings: [RealizedTrade] = []
-        var isOpeningMissing = false
+        let matching = OptionMatching(closings: trades, openings: openings)
+        let included = matching.closings.indices.filter { YearMonth(day: matching.closings[$0].closeDay) == month }
+        let closings = included.map { matching.closings[$0] }
+        var used = matching.openings.map { _ in 0.0 }
+        for match in matching.matches where included.contains(match.closing) { used[match.opening] += match.quantity }
 
-        for trade in trades {
-            let isInMonth = YearMonth(day: trade.closeDay) == month
-            if isInMonth { closings.append(trade) }
-            var open = trade.quantity
-            while open > 0, next < openings.count {
-                let matched = min(open, remaining[next])
-                remaining[next] -= matched
-                open -= matched
-                if isInMonth { used[next] += matched }
-                if remaining[next] <= 0 { next += 1 }
-            }
-            if isInMonth, open > 0 { isOpeningMissing = true }
-        }
-
-        let openingLegs = zip(openings, used).filter { $0.1 > 0 }.map { opening, quantity in
+        let openingLegs = zip(matching.openings, used).filter { $0.1 > 0 }.map { opening, quantity in
             Leg(isOpening: true, day: opening.day, time: opening.time,
                 quantity: quantity, price: opening.price, amountUSD: nil)
         }
@@ -144,10 +121,10 @@ struct MonthDetail: Equatable {
         return Contract(
             symbol: symbol,
             amount: closings.reduce(0) { $0 + $1.amount(in: currency) },
-            percent: percent(closings),
+            percent: closings.percentOfPremium,
             quantity: closings.reduce(0) { $0 + $1.quantity },
             legs: legs,
-            isOpeningMissing: isOpeningMissing
+            isOpeningMissing: !matching.closingsWithoutOpening.isDisjoint(with: included)
         )
     }
 }

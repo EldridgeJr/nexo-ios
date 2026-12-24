@@ -143,10 +143,13 @@ private struct TradeRow: View {
                         .foregroundStyle(.white)
                     PillText(text: trade.right.label, tone: trade.right == .call ? .up : .down, outline: true)
                 }
-                Text("\(trade.subtitle) · \(closeDateString)")
-                    .font(NexoFont.manrope(11))
-                    .foregroundStyle(NexoColor.onSurfaceVariant)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(trade.contractLabel) · \(closeDateString)")
+                    Text("\(trade.contracts) Kontrakt\(trade.contracts == 1 ? "" : "e")")
+                }
+                .font(NexoFont.manrope(11))
+                .foregroundStyle(NexoColor.onSurfaceVariant)
+                .lineLimit(1)
             }
 
             Spacer()

@@ -11,6 +11,7 @@ struct MonthlyPnLView: View {
     @AppStorage("nexo_pnl_year") private var storedYear = 0
     @State private var showImporter = false
     @State private var selectedMonth: YearMonth?
+    @State private var cardYear: CardYear?
     @State private var importNotice: String?
     @State private var importError: String?
 
@@ -36,6 +37,9 @@ struct MonthlyPnLView: View {
         }
         .fullScreenCover(item: $selectedMonth) { month in
             MonthDetailSheet(month: month).environmentObject(store)
+        }
+        .fullScreenCover(item: $cardYear) { year in
+            YearCardSheet(year: year.id).environmentObject(store)
         }
         .alert("Import fehlgeschlagen", isPresented: Binding(
             get: { importError != nil },
@@ -67,7 +71,19 @@ struct MonthlyPnLView: View {
             }
 
             totalCard(pnl, range: range).padding(.top, 12)
+            if let year = cardYear(for: range, years: years) {
+                NexoButton(title: "Jahreskarte \(year)", icon: "rectangle.portrait", block: true) {
+                    cardYear = CardYear(id: year)
+                }
+                .padding(.top, 12)
+            }
             monthList(pnl).padding(.top, 24)
+            if let analysis = TradeAnalysis(trades: store.trades, openings: store.openings,
+                                            range: range, currency: currency) {
+                TradeAnalysisView(analysis: analysis, currency: currency)
+                    .id(range)
+                    .padding(.top, 24)
+            }
 
             NexoButton(title: store.isImporting ? "Wird importiert …" : "Auszug importieren",
                        icon: "square.and.arrow.down", variant: .secondary, block: true) { showImporter = true }
@@ -79,6 +95,16 @@ struct MonthlyPnLView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
         }
+    }
+
+    private struct CardYear: Identifiable {
+        let id: Int
+    }
+
+    /// The selected year, or the newest one while the active period is shown.
+    private func cardYear(for range: PnLRange, years: [Int]) -> Int? {
+        if case .year(let year) = range { return year }
+        return years.first
     }
 
     private func rangeMenu(years: [Int], range: PnLRange) -> some View {
@@ -152,7 +178,9 @@ struct MonthlyPnLView: View {
     // MARK: - Month list
 
     private func monthList(_ pnl: MonthlyPnL) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let returns = Dictionary(uniqueKeysWithValues: pnl.entries.map { ($0.month, store.accountReturn(for: $0.month)) })
+        let isReturnMissing = pnl.entries.contains { $0.tradeCount > 0 && returns[$0.month] == .some(nil) }
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 NexoLabel(text: "Monat")
                 Spacer()
@@ -161,13 +189,19 @@ struct MonthlyPnLView: View {
             VStack(spacing: 2) {
                 ForEach(pnl.entries) { entry in
                     Button { selectedMonth = entry.month } label: {
-                        MonthRow(entry: entry, currency: currency)
+                        MonthRow(entry: entry, accountReturn: returns[entry.month] ?? nil, currency: currency)
                     }
                     .buttonStyle(.plain)
                     .disabled(entry.tradeCount == 0)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            if isReturnMissing {
+                Text("Für die Rendite aufs Konto fehlt bei einigen Monaten der Kontowert. Importiere den Auszug dafür noch einmal.")
+                    .font(NexoFont.manrope(12))
+                    .foregroundStyle(NexoColor.neutral)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -214,6 +248,9 @@ struct MonthlyPnLView: View {
         if statement.skippedNonUSD > 0 {
             text += " \(closings(statement.skippedNonUSD)) nicht in USD und deshalb ausgelassen."
         }
+        if statement.account == nil {
+            text += " Kontowert oder Einzahlungen fehlen im Auszug oder passen nicht zusammen, deshalb gibt es dafür keine Rendite aufs Konto."
+        }
         return text
     }
 
@@ -232,6 +269,18 @@ struct MonthlyPnLView: View {
         let cents = (value * 100).rounded() / 100
         let sign = cents > 0 ? "+" : cents < 0 ? "−" : ""
         return sign + (currency == .eur ? Formatter.eur(abs(cents)) : Formatter.usd(abs(cents)))
+    }
+
+    /// "+12,3 %"
+    static func percent(_ value: Double) -> String {
+        let tenths = (value * 10).rounded() / 10
+        return (tenths > 0 ? "+" : tenths < 0 ? "−" : "") + number(abs(tenths), digits: 1) + " %"
+    }
+
+    static func wholeEuro(_ value: Double) -> String { number(value, digits: 0) + " €" }
+
+    static func number(_ value: Double, digits: Int) -> String {
+        value.formatted(.number.precision(.fractionLength(digits)).locale(Locale(identifier: "de_DE")))
     }
 
     static func color(_ value: Double) -> Color {
@@ -273,6 +322,7 @@ private struct MonthlyPnLChart: View {
                         Text(label(for: month))
                             .font(NexoFont.space(9, weight: .bold))
                             .foregroundStyle(NexoColor.onSurfaceVariant)
+                            .fixedSize()
                     }
                 }
             }
@@ -325,6 +375,7 @@ private struct MonthlyPnLChart: View {
 
 private struct MonthRow: View {
     let entry: MonthlyPnL.Entry
+    let accountReturn: AccountReturn?
     let currency: PnLCurrency
 
     var body: some View {
@@ -336,6 +387,11 @@ private struct MonthRow: View {
                 Text(entry.tradeCount == 0 ? "Keine Schließungen" : MonthlyPnLView.closings(entry.tradeCount))
                     .font(NexoFont.manrope(11))
                     .foregroundStyle(NexoColor.onSurfaceVariant)
+                if let accountReturn {
+                    Text("\(MonthlyPnLView.percent(accountReturn.percent)) aufs Konto")
+                        .font(NexoFont.manrope(11))
+                        .foregroundStyle(MonthlyPnLView.color(accountReturn.percent))
+                }
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 3) {

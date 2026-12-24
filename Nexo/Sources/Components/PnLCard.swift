@@ -2,7 +2,7 @@ import SwiftUI
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
-/// Everything the card prints, already formatted. Built from a single trade or a whole month.
+/// Everything the card prints, already formatted. Built from a single trade, a month or a year.
 struct PnLCardData: Equatable {
     struct Stat: Equatable, Identifiable {
         let label: String
@@ -14,6 +14,11 @@ struct PnLCardData: Equatable {
         let text: String
         let bright: Bool
     }
+    struct Bar: Equatable {
+        let label: String
+        /// Relative to the largest bar, -1...1. Never the amount itself.
+        let value: Double
+    }
 
     let pill: String
     let pillIsUp: Bool
@@ -21,13 +26,20 @@ struct PnLCardData: Equatable {
     let period: String
     let isProfit: Bool
     let percent: String
-    let amount: String
+    /// Nil on cards shared without amounts.
+    let amount: String?
     let stats: [Stat]
     let date: String
+    /// Monthly results, on the year card only.
+    var bars: [Bar] = []
 }
 
 extension PnLCardData {
-    init(trade: Trade) {
+    /// Setting shared by all cards. Without amounts, a card also leaves out the number of
+    /// contracts, since premium × contracts would give the amount away.
+    static let hidesAmountsKey = "nexo_card_hide_amounts"
+
+    init(trade: Trade, hidesAmounts: Bool = false) {
         let strike = trade.strike == floor(trade.strike)
             ? "$\(Int(trade.strike))" : "$" + String(format: "%.1f", trade.strike)
         let percent = Self.percent(trade.pnlPercent)
@@ -38,13 +50,16 @@ extension PnLCardData {
                 .init(text: trade.symbol, bright: true),
                 .init(text: "\(strike) Strike", bright: true),
                 .init(text: "Exp. \(Self.date("MMM d, yyyy", trade.expiration))", bright: false),
-                .init(text: "\(trade.contracts)× Contracts", bright: false),
-            ],
+            ] + (hidesAmounts ? [] : [.init(text: "\(trade.contracts)× Contracts", bright: false)]),
             period: Self.date("MMMM yyyy", trade.closeDate),
             isProfit: trade.pnlAbsolute >= 0,
             percent: percent,
-            amount: Self.signedMoney(trade.pnlAbsolute, .usd),
-            stats: [
+            amount: hidesAmounts ? nil : Self.signedMoney(trade.pnlAbsolute, .usd),
+            stats: hidesAmounts ? [
+                .init(label: "P&L %", value: percent, accent: true),
+                .init(label: "Entry Price", value: Self.price(trade.entryPremium), accent: false),
+                .init(label: "Exit Price", value: Self.price(trade.exitPremium), accent: true),
+            ] : [
                 .init(label: "P&L %", value: percent, accent: true),
                 .init(label: "Premium (Cost)", value: Self.money(trade.costBasis, .usd), accent: false),
                 .init(label: "Current Value", value: Self.money(trade.proceeds, .usd), accent: true),
@@ -53,33 +68,61 @@ extension PnLCardData {
         )
     }
 
-    init(month: MonthDetail) {
+    init(month: MonthDetail, hidesAmounts: Bool = false) {
         let percent = month.percent.map(Self.percent) ?? "–"
-        let days = [month.firstDay, month.lastDay].map { Self.day($0) }
         self.init(
             pill: "MONTH",
             pillIsUp: month.amount >= 0,
             chipParts: [
                 .init(text: "Options", bright: true),
-                .init(text: "\(month.closingCount) Trades", bright: true),
-                .init(text: "\(Int(month.quantity.rounded()))× Contracts", bright: false),
-            ],
+                .init(text: month.closingCount == 1 ? "1 Trade" : "\(month.closingCount) Trades", bright: true),
+            ] + (hidesAmounts ? [] : [.init(text: "\(Int(month.quantity.rounded()))× Contracts", bright: false)]),
             period: Self.date("MMMM yyyy", Self.day(month.firstDay)),
             isProfit: month.amount >= 0,
             percent: percent,
-            amount: Self.signedMoney(month.amount, month.currency),
-            stats: [
-                .init(label: "P&L %", value: percent, accent: true),
-                .init(label: "Trades", value: "\(month.closingCount)", accent: false),
-                .init(label: "Win Rate", value: "\(Int((month.winRate * 100).rounded()))%", accent: true),
-            ],
-            date: month.firstDay == month.lastDay
-                ? Self.date("MMM d, yyyy", days[0])
-                : "\(Self.date("MMM d", days[0])) – \(Self.date("MMM d, yyyy", days[1]))"
+            amount: hidesAmounts ? nil : Self.signedMoney(month.amount, month.currency),
+            stats: Self.stats(percent: percent, trades: month.closingCount, winRate: month.winRate),
+            date: Self.span(month.firstDay, month.lastDay)
         )
     }
 
+    init(year: YearSummary, hidesAmounts: Bool = false) {
+        let percent = year.percent.map(Self.percent) ?? "–"
+        let largest = year.monthAmounts.map(abs).max() ?? 0
+        self.init(
+            pill: "YEAR",
+            pillIsUp: year.amount >= 0,
+            chipParts: [
+                .init(text: "Options", bright: true),
+                .init(text: year.closingCount == 1 ? "1 Trade" : "\(year.closingCount) Trades", bright: true),
+            ] + (hidesAmounts ? [] : [.init(text: "\(Int(year.quantity.rounded()))× Contracts", bright: false)]),
+            period: "\(year.year)",
+            isProfit: year.amount >= 0,
+            percent: percent,
+            amount: hidesAmounts ? nil : Self.signedMoney(year.amount, year.currency),
+            stats: Self.stats(percent: percent, trades: year.closingCount, winRate: year.winRate),
+            date: Self.span(year.firstDay, year.lastDay),
+            bars: zip(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], year.monthAmounts)
+                .map { Bar(label: $0, value: largest == 0 ? 0 : $1 / largest) }
+        )
+    }
+
+    private static func stats(percent: String, trades: Int, winRate: Double) -> [Stat] {
+        [
+            .init(label: "P&L %", value: percent, accent: true),
+            .init(label: "Trades", value: "\(trades)", accent: false),
+            .init(label: "Win Rate", value: "\(Int((winRate * 100).rounded()))%", accent: true),
+        ]
+    }
+
     // MARK: Formatting
+
+    /// "Apr 2 – Apr 9, 2026"
+    private static func span(_ first: String, _ last: String) -> String {
+        first == last
+            ? date("MMM d, yyyy", day(first))
+            : "\(date("MMM d", day(first))) – \(date("MMM d, yyyy", day(last)))"
+    }
 
     private static func date(_ format: String, _ date: Date) -> String {
         let f = DateFormatter()
@@ -121,12 +164,15 @@ extension PnLCardData {
         (n >= 0 ? "+" : "\u{2212}") + money(Swift.abs(n), currency)
     }
 
+    /// Option price per share.
+    private static func price(_ p: Double) -> String { "$" + String(format: "%.2f", p) }
+
     private static func percent(_ p: Double) -> String {
         (p >= 0 ? "+" : "\u{2212}") + String(format: "%.2f", Swift.abs(p)) + "%"
     }
 }
 
-/// The shareable profit/loss card for a closed option trade or a whole month — "Kinetic Architect"
+/// The shareable profit/loss card for a closed option trade, a month or a year — "Kinetic Architect"
 /// design (Nexo "Financial Futurism"). Rendered at native 1080×1920 (9:16) so
 /// `ImageRenderer` produces a crisp social-share PNG; the preview scales it down.
 ///
@@ -194,6 +240,12 @@ struct PnLCard: View {
                 micro(data.period, size: 26, tracking: 0.28, color: Color(hex: 0x9A9A98))
                     .padding(.bottom, 36)
 
+                if !data.bars.isEmpty {
+                    MonthBars(bars: data.bars)
+                        .frame(height: 380)
+                        .padding(.top, 12)
+                }
+
                 // PROFIT / LOSS row, seated low above the stat panel.
                 HStack(spacing: 28) {
                     TrendArrow(positive: positive)
@@ -201,7 +253,7 @@ struct PnLCard: View {
                         .frame(width: 84, height: 84)
                     micro(positive ? "PROFIT" : "LOSS", size: 34, tracking: 0.2, color: accent)
                 }
-                .padding(.top, 230)
+                .padding(.top, data.bars.isEmpty ? 230 : 72)
 
                 // Hero % + signed $ (amount centered under the %).
                 VStack(alignment: .center, spacing: 0) {
@@ -220,14 +272,16 @@ struct PnLCard: View {
                         .frame(height: heroFontSize * 1.3)
                         .shadow(color: accent.opacity(0.45 * glow), radius: 40 * glow)
 
-                    Text(data.amount)
-                        .font(sg(72, .bold))
-                        .tracking(-0.03 * 72)
-                        .foregroundStyle(.white)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.top, 6)
+                    if let amount = data.amount {
+                        Text(amount)
+                            .font(sg(72, .bold))
+                            .tracking(-0.03 * 72)
+                            .foregroundStyle(.white)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.top, 6)
+                    }
                 }
                 .fixedSize()
             }
@@ -384,6 +438,49 @@ private struct ContractChip: View {
         }
         .frame(maxWidth: .infinity)
         .minimumScaleFactor(0.6)
+    }
+}
+
+// MARK: - Month bars
+
+/// Bar heights only show how the months compare. Without an axis or values, no amount can be read off.
+private struct MonthBars: View {
+    let bars: [PnLCardData.Bar]
+
+    var body: some View {
+        let top = max(0, bars.map(\.value).max() ?? 0)
+        let bottom = max(0, -(bars.map(\.value).min() ?? 0))
+        VStack(spacing: 20) {
+            GeometryReader { geo in
+                let unit = geo.size.height / max(top + bottom, 0.01)
+                let zero = top * unit
+                let column = geo.size.width / CGFloat(max(bars.count, 1))
+                ForEach(Array(bars.enumerated()), id: \.offset) { index, bar in
+                    if bar.value != 0 {
+                        let height = max(6, abs(bar.value) * unit)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color(hex: bar.value > 0 ? 0xE3F70C : 0xFF7351))
+                            .frame(width: column * 0.62, height: height)
+                            .position(x: column * (CGFloat(index) + 0.5),
+                                      y: bar.value > 0 ? zero - height / 2 : zero + height / 2)
+                    }
+                }
+                Rectangle().fill(Color.white.opacity(0.28))
+                    .frame(width: geo.size.width, height: 2)
+                    .position(x: geo.size.width / 2, y: zero)
+            }
+            HStack(spacing: 0) {
+                ForEach(Array(bars.enumerated()), id: \.offset) { _, bar in
+                    Text(bar.label.uppercased())
+                        .font(Font.custom("Space Grotesk", fixedSize: 22).weight(.bold))
+                        .tracking(0.06 * 22)
+                        .foregroundStyle(Color(hex: bar.value == 0 ? 0x9A9A98 : 0xE8E7E5))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
     }
 }
 

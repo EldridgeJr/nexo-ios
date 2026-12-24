@@ -1,6 +1,6 @@
 import Foundation
 
-/// Option trades of one IBKR activity statement.
+/// Option trades and account value of one IBKR activity statement.
 struct IBKRStatement: Equatable {
     /// First and last day of the statement ("yyyy-MM-dd").
     let startDay: String
@@ -9,6 +9,13 @@ struct IBKRStatement: Equatable {
     let openings: [OptionOpening]
     /// Closing option rows left out because they are not in USD.
     let skippedNonUSD: Int
+    /// Nil when the account value or the deposits are missing or do not add up. The trades still import.
+    let account: Account?
+
+    struct Account: Equatable {
+        let period: AccountPeriod
+        let flows: [CashFlow]
+    }
 }
 
 enum IBKRStatementError: LocalizedError, Equatable {
@@ -56,6 +63,7 @@ enum IBKRStatementError: LocalizedError, Equatable {
 enum IBKRStatementParser {
     private static let tradesSection = "Trades"
     private static let summarySection = "Realized & Unrealized Performance Summary"
+    private static let depositsSection = "Deposits & Withdrawals"
 
     private struct Closing {
         let symbol: String
@@ -75,6 +83,47 @@ enum IBKRStatementParser {
         let price: Double
     }
 
+    /// Collects "Change in NAV" and "Deposits & Withdrawals".
+    private struct AccountReader {
+        /// "Change in NAV" by field name.
+        var values: [String: Double] = [:]
+        private var flows: [CashFlow] = []
+        /// Rows of a foreign currency, waiting for their "Total in EUR" row.
+        private var foreign: [CashFlow] = []
+        private var isInvalid = false
+
+        /// The first column is a currency, or the label of a total.
+        mutating func readDeposit(currency: String?, day: String?, amount: Double?) {
+            guard let currency, let amount else { return isInvalid = true }
+            if currency == "Total in EUR" {
+                let total = foreign.reduce(0) { $0 + $1.amountEUR }
+                if total != 0 {
+                    flows += foreign.map { CashFlow(day: $0.day, amountEUR: $0.amountEUR / total * amount) }
+                } else if !foreign.isEmpty {
+                    isInvalid = true
+                }
+                foreign = []
+            } else if !currency.hasPrefix("Total") {
+                guard let day else { return isInvalid = true }
+                let flow = CashFlow(day: day, amountEUR: amount)
+                if currency == "EUR" { flows.append(flow) } else { foreign.append(flow) }
+            }
+        }
+
+        func account(in period: (start: String, end: String)) -> IBKRStatement.Account? {
+            guard !isInvalid, foreign.isEmpty,
+                  let start = values["Starting Value"], let end = values["Ending Value"] else { return nil }
+            // The summary states the same sum. A difference means that a deposit was missed or misread.
+            let sum = flows.reduce(0) { $0 + $1.amountEUR }
+            let gross = flows.reduce(0) { $0 + abs($1.amountEUR) }
+            guard abs(sum - (values[depositsSection] ?? 0)) <= max(1, gross * 0.01) else { return nil }
+            return IBKRStatement.Account(
+                period: AccountPeriod(startDay: period.start, endDay: period.end, startValue: start, endValue: end),
+                flows: flows.map { CashFlow(day: reportDay($0.day, in: period), amountEUR: $0.amountEUR) }
+            )
+        }
+    }
+
     static func parse(_ data: Data) throws -> IBKRStatement {
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else {
             throw IBKRStatementError.unreadable
@@ -90,6 +139,7 @@ enum IBKRStatementParser {
         var openings: [Opening] = []
         var euroBySymbol: [String: Double] = [:]
         var skippedNonUSD = 0
+        var account = AccountReader()
 
         for row in CSVReader.rows(in: text) {
             let fields = row.fields
@@ -168,6 +218,16 @@ enum IBKRStatementParser {
                 guard !symbol.isEmpty else { continue }
                 euroBySymbol[symbol, default: 0] += try number("Realized Total")
 
+            case "Change in NAV":
+                if let name = try? value("Field Name"), let amount = try? number("Field Value") {
+                    account.values[name] = amount
+                }
+
+            case depositsSection:
+                account.readDeposit(currency: try? value("Currency"),
+                                    day: (try? value("Settle Date")).flatMap(Self.day),
+                                    amount: try? number("Amount"))
+
             default:
                 continue
             }
@@ -186,32 +246,50 @@ enum IBKRStatementParser {
                 OptionOpening(symbol: $0.symbol, day: $0.day, time: $0.time,
                               reportDay: reportDay($0.day, in: period), quantity: $0.quantity, price: $0.price)
             },
-            skippedNonUSD: skippedNonUSD
+            skippedNonUSD: skippedNonUSD,
+            account: account.account(in: period)
         )
     }
 
-    /// Splits each contract's euro total across its closings by quantity.
+    /// Splits each contract's euro total across its closings by their USD results.
+    ///
+    /// Each closing is converted at the statement's overall rate. What is then missing to the
+    /// contract's exact total is spread by the size of the results, so a gain stays a gain
+    /// even when the same contract was also closed at a loss.
     private static func allocateEuro(
         _ closings: [Closing],
         euroBySymbol: [String: Double],
         period: (start: String, end: String)
     ) throws -> [RealizedTrade] {
-        var quantityBySymbol: [String: Double] = [:]
-        for closing in closings { quantityBySymbol[closing.symbol, default: 0] += closing.quantity }
-
         // Never import a contract silently without its euro amount.
         let missing = Set(closings.filter { $0.amountUSD != 0 && euroBySymbol[$0.symbol] == nil }.map(\.symbol))
         guard missing.isEmpty else { throw IBKRStatementError.missingEuroAmount(missing.sorted()) }
 
+        let bySymbol = Dictionary(grouping: closings, by: \.symbol).mapValues { closings in
+            (net: closings.reduce(0) { $0 + $1.amountUSD },
+             gross: closings.reduce(0) { $0 + abs($1.amountUSD) },
+             quantity: closings.reduce(0) { $0 + $1.quantity })
+        }
+        // Least squares over the contracts: large results decide, results near zero hardly count.
+        let squares = bySymbol.values.reduce(0) { $0 + $1.net * $1.net }
+        let products = bySymbol.reduce(0) { $0 + $1.value.net * (euroBySymbol[$1.key] ?? 0) }
+        let rate = squares > 0 ? max(0, products / squares) : 0
+
+        func amountEUR(_ closing: Closing) -> Double {
+            guard let sums = bySymbol[closing.symbol] else { return 0 }
+            let total = euroBySymbol[closing.symbol] ?? 0
+            guard sums.gross > 0 else { return total * closing.quantity / sums.quantity }
+            return closing.amountUSD * rate + (total - sums.net * rate) * abs(closing.amountUSD) / sums.gross
+        }
+
         return closings.map { closing in
-            let share = closing.quantity / (quantityBySymbol[closing.symbol] ?? closing.quantity)
             return RealizedTrade(
                 symbol: closing.symbol,
                 closeDay: closing.day,
                 reportDay: reportDay(closing.day, in: period),
                 quantity: closing.quantity,
                 amountUSD: closing.amountUSD,
-                amountEUR: (euroBySymbol[closing.symbol] ?? 0) * share,
+                amountEUR: amountEUR(closing),
                 closeTime: closing.time,
                 price: closing.price,
                 costUSD: closing.costUSD

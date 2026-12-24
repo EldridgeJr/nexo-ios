@@ -7,6 +7,7 @@ struct MonthDetailSheet: View {
     @EnvironmentObject private var store: RealizedPnLStore
     @Environment(\.dismiss) private var dismiss
     @AppStorage("nexo_pnl_currency") private var currency: PnLCurrency = .eur
+    @AppStorage(PnLCardData.hidesAmountsKey) private var hidesAmounts = false
     @State private var section: Section = .card
 
     private enum Section { case card, trades }
@@ -24,10 +25,10 @@ struct MonthDetailSheet: View {
                     switch section {
                     case .card:
                         PnLCardEditor(
-                            data: PnLCardData(month: detail),
-                            background: backgrounds.background(for: month),
-                            onPhoto: { backgrounds.setPhoto($0, for: month) },
-                            onStyle: { backgrounds.setStyle(inColor: $0, grain: $1, for: month) }
+                            data: PnLCardData(month: detail, hidesAmounts: hidesAmounts),
+                            background: backgrounds.background(for: month.id),
+                            onPhoto: { backgrounds.setPhoto($0, for: month.id) },
+                            onStyle: { backgrounds.setStyle(inColor: $0, grain: $1, for: month.id) }
                         )
                     case .trades:
                         tradeList(detail)
@@ -61,7 +62,10 @@ struct MonthDetailSheet: View {
                         .font(NexoFont.manrope(12))
                         .foregroundStyle(NexoColor.onSurfaceVariant)
                 }
-                .padding(.bottom, 10)
+
+                returns(detail)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
 
                 if !detail.hasDetails {
                     Text("Öffnungen und Kurse fehlen noch. Importiere den Auszug einmal neu, dann erscheinen sie hier.")
@@ -83,6 +87,43 @@ struct MonthDetailSheet: View {
             }
             .padding(20)
         }
+    }
+}
+
+// MARK: - Returns
+
+extension MonthDetailSheet {
+    /// The two percentages side by side, each with what it is measured against.
+    private func returns(_ detail: MonthDetail) -> some View {
+        let account = store.accountReturn(for: month)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 2) {
+                MetricTile(title: "Rendite auf Prämien", value: detail.percent.map(MonthlyPnLView.percent) ?? "–",
+                           note: "Ergebnis geteilt durch die bezahlten Prämien",
+                           color: detail.percent.map(MonthlyPnLView.color) ?? NexoColor.onSurfaceVariant)
+                MetricTile(title: "Rendite aufs Konto", value: account.map { MonthlyPnLView.percent($0.percent) } ?? "–",
+                           note: account.map { "Ergebnis geteilt durch \($0.isEstimated ? "rund " : "")\(MonthlyPnLView.wholeEuro($0.capital)) Kapital" }
+                               ?? "Kontowert noch nicht importiert",
+                           color: account.map { MonthlyPnLView.color($0.percent) } ?? NexoColor.onSurfaceVariant)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+
+            Text(explanation(account))
+                .font(NexoFont.manrope(11))
+                .foregroundStyle(NexoColor.onSurfaceVariant)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func explanation(_ account: AccountReturn?) -> String {
+        guard let account else {
+            return "Für die Rendite aufs Konto fehlt der Kontowert dieses Monats. Importiere den IBKR-Auszug dafür noch einmal."
+        }
+        let text = "Rendite aufs Konto in Euro. Ein- und Auszahlungen zählen anteilig für die Tage, an denen das Geld da war."
+        return account.isEstimated
+            ? text + " Den Kontowert zum Monatsanfang nennt der Auszug nicht. Er ist aus den bekannten Kontowerten, Einzahlungen und realisierten Ergebnissen berechnet, ohne offene Positionen."
+            : text
     }
 }
 
@@ -112,6 +153,7 @@ private struct ContractCard: View {
                     Text(subtitle)
                         .font(NexoFont.manrope(11))
                         .foregroundStyle(NexoColor.onSurfaceVariant)
+                        .minimumScaleFactor(0.8)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
